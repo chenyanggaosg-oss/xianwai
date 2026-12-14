@@ -1,0 +1,10 @@
+{
+  "name": "弦外 · Beyond the Strings",
+  "short_name": "弦外",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0c0b0a",
+  "theme_color": "#0c0b0a",
+  "icons": [{ "src": "icon.png", "sizes": "184x184", "type": "image/png" }]
+}

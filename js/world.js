@@ -258,7 +258,12 @@ class World {
     if (colored) this.gfxColor = g; else this.gfxInk = g;
     if (!this.front) this.front = this.paintFront();
   }
-  dispose() { this.gfxInk = this.gfxColor = null; }
+  dispose() {
+    // free GPU/bitmap memory right away (matters on phones)
+    const free = g => { if (!g) return; g.layers.forEach(l => { l.c.width = l.c.height = 0; }); g.world.width = g.world.height = 0; };
+    free(this.gfxInk); free(this.gfxColor); if (this.front) { this.front.c.width = this.front.c.height = 0; }
+    this.gfxInk = this.gfxColor = null;
+  }
 
   // ---------- runtime ----------
   colliders() {

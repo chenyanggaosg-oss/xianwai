@@ -2,18 +2,30 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0c0b0a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-fullscreen">
+<meta name="apple-mobile-web-app-title" content="弦外">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <title>弦外 · Beyond the Strings</title>
 <meta name="claude:search" content="An ink-wash musical puzzle platformer: guide a small ink spirit through five painted chapters, play the pentatonic notes gong shang jue zhi yu to calm ink wraiths and learn melodies that move water, wind, pillars and moonlight. Black-and-white Chinese landscape painting that blooms into color, with a synthesized guqin soundtrack, story, and a final boss.">
 <link rel="stylesheet" href="css/fonts.css">
 <style>
-  html, body { margin: 0; height: 100%; background: #0c0b0a; overflow: hidden; }
-  canvas { display: block; }
+  html, body { margin: 0; height: 100%; background: #0c0b0a; overflow: hidden; overscroll-behavior: none; }
+  body { position: fixed; inset: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; touch-action: none; }
+  #safe { position: fixed; left: 0; top: 0; visibility: hidden; pointer-events: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   .warm { position: absolute; left: -9999px; }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="safe"></div>
 <div class="warm"><span style="font-family:XWBrush">弦</span><span style="font-family:XWBody">弦</span></div>
 <script src="js/util.js"></script>
 <script src="js/i18n.js"></script>
@@ -25,6 +37,7 @@
 <script src="js/fx.js"></script>
 <script src="js/boss.js"></script>
 <script src="js/cutscene.js"></script>
+<script src="js/touch.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

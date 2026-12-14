@@ -20,7 +20,8 @@ class Input {
   }
   poll() {
     const v = new Set();
-    for (const b in KEYS) if (KEYS[b].some(c => this.keys.has(c) || this.taps.has(c))) v.add(b);
+    const fresh = new Set();
+    for (const b in KEYS) { if (KEYS[b].some(c => this.keys.has(c) || this.taps.has(c))) v.add(b); if (KEYS[b].some(c => this.taps.has(c))) fresh.add(b); }
     this.taps.clear();
     const pads = navigator.getGamepads ? navigator.getGamepads() : [], padSet = new Set();
     for (const gp of pads) {
@@ -33,13 +34,16 @@ class Input {
       if (used) { this.device = 'pad'; if (!this.padWas) this.any = true; }
       this.padWas = used;
     }
+    for (const x of padSet) if (!(this.padPrev || new Set()).has(x)) fresh.add(x);
     for (let n = 0; n < 5; n++) if (padSet.has('n' + n) && !(this.padPrev || new Set()).has('n' + n)) this.noteQ.push(n);
     this.padPrev = padSet;
-    this.prev = this.cur; this.cur = v;
+    if (this.touch) this.touch.collect(v, fresh);
+    this.prev = this.cur; this.cur = v; this.fresh = fresh;
   }
   takeNotes() { const q = this.noteQ; this.noteQ = []; return q; }
   down(b) { return this.cur.has(b); }
-  pressed(b) { return this.cur.has(b) && !this.prev.has(b); }
+  // a new key/tap counts even if the previous frame also held it (two quick presses across one long frame)
+  pressed(b) { return this.cur.has(b) && (!this.prev.has(b) || (this.fresh && this.fresh.has(b))); }
   endFrame() { this.any = false; this.click = false; this.noteQ.length = 0; }
 }
 
@@ -66,7 +70,8 @@ class Game {
     this.paper = makePaper(VW, VH); this.vignette = makeVignette(VW, VH);
     this.dark = makeCanvas(VW, VH);
     this.mist = this.makeMist();
-    addEventListener('resize', () => this.resize()); this.resize();
+    this.touch = new TouchUI(this); this.input.touch = this.touch; if (this.touch.enabled) this.input.device = 'touch';
+    addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => setTimeout(() => this.resize(), 120)); this.resize();
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play' && !this.menuStack.length) this.openMenu('pause'); });
     this.fontsReady = false;
     document.fonts.load('40px XWBrush', '弦外').then(() => document.fonts.load('20px XWBody', '弦外山河')).then(() => document.fonts.ready).then(() => { this.fontsReady = true; });
@@ -82,6 +87,7 @@ class Game {
     this.scale = Math.min(w / VW, h / VH); this.dpr = dpr;
     this.ox = (w - VW * this.scale) / 2; this.oy = (h - VH * this.scale) / 2;
     RS = clamp(Math.round(this.scale * dpr * 4) / 4, 1, 1.25);
+    if (this.touch) { this.touch.readInsets(); if (this.touch.enabled) RS = 1; }   // phones: keep prerendered scrolls light on memory
   }
   makeMist() {
     const c = makeCanvas(1600, 220), x = c.getContext('2d');
@@ -109,8 +115,10 @@ class Game {
     requestAnimationFrame(t => this.frame(t));
   }
   update(dt) {
-    this.t += dt;
+    this.t += dt; this.dt = dt;
     const inp = this.input;
+    this.touch.layout();
+    if (this.touch.portrait) { if (this.state === 'play' && !this.menuStack.length) this.openMenu('pause'); return; }
     if (SND.ctx) SND.update(dt);
     this.fade += clamp(this.fadeTarget - this.fade, -dt * 2, dt * 2);
     this.toasts.forEach(t => t.t += dt); this.toasts = this.toasts.filter(t => t.t < 4);
@@ -462,7 +470,7 @@ class Game {
   setFullscreen(v) {
     this.save.settings.full = v; this.persist();
     if (NATIVE) NATIVE.setFullscreen(v);
-    else if (v && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => { });
+    else if (v && !document.fullscreenElement) document.documentElement.requestFullscreen?.().then(() => this.touch.lockLandscape()).catch(() => { });
     else if (!v && document.fullscreenElement) document.exitFullscreen?.();
   }
   updateMenu(inp) {
@@ -493,6 +501,43 @@ class Game {
     }
   }
 
+  // ---------- tap / click on menus (touch & mouse) ----------
+  uiTap(gx, gy) {
+    const inBox = (x, y, w, h) => gx >= x && gx <= x + w && gy >= y && gy <= y + h;
+    if (this.menuStack.length) {
+      const m = this.menuStack[this.menuStack.length - 1];
+      if (m.type === 'codex') {
+        const x = 120, y = 70, w = VW - 240, h = VH - 140, top = y + 120;
+        if (!inBox(x - 16, y - 8, w + 32, h + 16)) { this.closeMenu(); return true; }
+        for (let i = 0; i < 3; i++) { const tx = VW / 2 + (i - 1) * 200; if (inBox(tx - 95, y + 24, 190, 60)) { if (m.tab !== i) { m.tab = i; m.sel = 0; SND.ui(); } return true; } }
+        if (m.tab === 0) { for (let i = 0; i < 4; i++) if (inBox(x + 40, top + i * 100 - 45, w - 80, 92)) { m.sel = i; SND.ui(); return true; } }
+        else if (m.tab === 1) { for (let i = 0; i < PAGES.length; i++) { const cx = x + 110 + (i % 3) * 150, cy = top + Math.floor(i / 3) * 92 - 10; if (inBox(cx - 70, cy - 42, 140, 84)) { m.sel = i; SND.ui(); return true; } } }
+        else for (let i = 0; i < CHAPTERS.length; i++) if (inBox(x + 40, top + i * 74 - 34, w - 80, 70)) {
+          if (m.sel === i) { const avail = i <= Math.min(4, this.save.chapter); if (avail) { SND.uiOk(); this.menuStack = []; this.showCard(i, 0); } else SND.fail(); }
+          else { m.sel = i; SND.ui(); }
+          return true;
+        }
+        return true;
+      }
+      const it = this.menuItems(m), w = m.type === 'settings' ? 560 : 420, h = 90 + it.length * 60 + (m.type === 'confirm' ? 50 : 0), x = (VW - w) / 2, y = (VH - h) / 2;
+      if (!inBox(x, y, w, h)) { if (m.type !== 'confirm') this.persist(); this.closeMenu(); return true; }
+      const yy = y + 100 + (m.type === 'confirm' ? 50 : 0);
+      for (let i = 0; i < it.length; i++) if (inBox(x, yy + i * 60 - 30, w, 60)) {
+        m.idx = i; const c = it[i];
+        if (c[2] && !c[1]) { c[2](gx < VW / 2 ? -1 : 1); SND.ui(); }
+        else if (c[1]) { SND.uiOk(); c[1](); }
+        return true;
+      }
+      return true;
+    }
+    if (this.state === 'title') {
+      const it = this.titleItems();
+      for (let i = 0; i < it.length; i++) if (inBox(230, 430 + i * 52 - 26, 300, 52)) { this.titleIdx = i; SND.uiOk(); it[i][1](); return true; }
+      return true;
+    }
+    return false;
+  }
+
   // ---------- render ----------
   render() {
     const ctx = this.ctx, s = this.scale * this.dpr;
@@ -513,6 +558,9 @@ class Game {
     if (this.menuStack.length) this.drawMenu(ctx, this.menuStack[this.menuStack.length - 1]);
     this.drawToasts(ctx);
     ctx.restore();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.touch.draw(ctx, this.dt || 0);
+    this.touch.prompt = false;
   }
   drawBoot(ctx) {
     ctx.drawImage(this.paper, 0, 0, VW, VH);
@@ -521,7 +569,7 @@ class Game {
     ctx.fillStyle = ink(.9); ctx.font = '120px XWBrush'; ctx.fillText('弦外', VW / 2, VH / 2 - 60);
     drawSeal(ctx, VW / 2 + 150, VH / 2 - 100, 46, '知音');
     ctx.font = '22px XWBody'; ctx.fillStyle = ink(.55 + .3 * Math.sin(this.t * 2.5));
-    ctx.fillText(tr(STR.anyKey), VW / 2, VH / 2 + 80);
+    ctx.fillText(tr(this.touch.enabled ? STR_TOUCH.anyKey : STR.anyKey), VW / 2, VH / 2 + 80);
     ctx.drawImage(this.vignette, 0, 0, VW, VH);
   }
   drawTitle(ctx) {
@@ -669,7 +717,7 @@ class Game {
     if (s.a <= 0) return;
     ctx.save(); ctx.globalAlpha = s.a;
     ctx.font = LANG === 'zh' ? '20px XWBody' : '18px XWBody'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const lines = tr(SIGNS[s.key]).split('\n'); const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 40, h = lines.length * 28 + 22;
+    const lines = tr((this.input.device === 'touch' && SIGNS_TOUCH[s.key]) || SIGNS[s.key]).split('\n'); const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 40, h = lines.length * 28 + 22;
     const by = s.y - 90 - h / 2;
     ctx.fillStyle = 'rgba(244,238,224,.9)'; ctx.fillRect(s.x - w / 2, by - h / 2, w, h);
     ctx.strokeStyle = ink(.55); ctx.lineWidth = 1.2; ctx.strokeRect(s.x - w / 2, by - h / 2, w, h);
@@ -678,7 +726,8 @@ class Game {
     ctx.restore();
   }
   drawPrompt(ctx, x, y, label) {
-    const key = this.input.device === 'pad' ? 'RT' : 'E';
+    const key = this.input.device === 'pad' ? 'RT' : this.input.device === 'touch' ? '◎' : 'E';
+    this.touch.prompt = true;
     ctx.font = '18px XWBody'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const w = ctx.measureText(tr(label)).width + 52;
     ctx.fillStyle = 'rgba(244,238,224,.92)'; ctx.fillRect(x - w / 2, y - 16, w, 32); ctx.strokeStyle = ink(.6); ctx.strokeRect(x - w / 2, y - 16, w, 32);
@@ -735,7 +784,7 @@ class Game {
         ctx.fillStyle = `rgba(244,238,224,${.85 + f * .15})`; ctx.beginPath(); ctx.arc(cx, by + bh / 2 - 2, 18 + f * 4, 0, TAU); ctx.fill();
         if (f > 0) { ctx.strokeStyle = rgba(PAL.vermil, f); ctx.lineWidth = 2; ctx.stroke(); }
         ctx.textAlign = 'center'; ctx.font = '22px XWBrush'; ctx.fillStyle = f > .3 ? rgba(PAL.vermil, 1) : ink(.92); ctx.fillText(NOTE_GLYPH[i], cx, by + bh / 2 - 1);
-        ctx.font = '12px XWBody'; ctx.fillStyle = 'rgba(244,238,224,.85)'; ctx.fillText((this.input.device === 'pad' ? keysPad : keysKb)[i], cx + 25, by + bh - 6);
+        ctx.font = '12px XWBody'; ctx.fillStyle = 'rgba(244,238,224,.85)'; if (this.input.device !== 'touch') ctx.fillText((this.input.device === 'pad' ? keysPad : keysKb)[i], cx + 25, by + bh - 6);
       }
       // recent notes
       const now = this.t;
@@ -873,7 +922,7 @@ class Game {
         ctx.font = '20px XWBody'; ctx.fillStyle = ink(avail ? .6 : .25); ctx.fillText(avail ? tr(c.verse) : '', x + 560, cy);
         if (this.save.done.includes(i)) drawSeal(ctx, x + w - 90, cy, 26, '阅');
       });
-      ctx.textAlign = 'center'; ctx.font = '16px XWBody'; ctx.fillStyle = ink(.45); ctx.fillText(tr(STR.replayCh) + ' · Enter', VW / 2, y + h - 40);
+      ctx.textAlign = 'center'; ctx.font = '16px XWBody'; ctx.fillStyle = ink(.45); ctx.fillText(tr(STR.replayCh) + ' · ' + (this.input.device === 'touch' ? tr(STR_TOUCH.replayKey) : 'Enter'), VW / 2, y + h - 40);
     }
   }
 }

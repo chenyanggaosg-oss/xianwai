@@ -73,7 +73,7 @@ class Cutscene {
     ctx.font = LANG === 'zh' ? '30px XWBody' : '24px XWBody';
     wrapText(ctx, tr(line), VW / 2, VH - 82, 1000, LANG === 'zh' ? 42 : 34);
     ctx.globalAlpha = 1;
-    ctx.font = '15px XWBody'; ctx.fillStyle = ink(.4); ctx.textAlign = 'right'; ctx.fillText(tr(STR.skip), VW - 30, VH - 24);
+    ctx.font = '15px XWBody'; ctx.fillStyle = ink(.4); ctx.textAlign = 'right'; ctx.fillText(tr(GAME && GAME.input.device === 'touch' ? STR_TOUCH.skip : STR.skip), VW - 30, VH - 24);
     if (this.hold > 0) { ctx.strokeStyle = rgba(PAL.vermil, .9); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(VW - 200, VH - 25, 9, -Math.PI / 2, -Math.PI / 2 + TAU * this.hold / .9); ctx.stroke(); }
   }
 }

@@ -163,6 +163,20 @@ const SIGNS = {
   moon: { zh: '奏《明月》，照见隐匿的石台', en: 'Play “Bright Moon” to reveal hidden platforms' },
 };
 
+// shown instead of SIGNS / key hints when playing on a touch screen
+const SIGNS_TOUCH = {
+  move: { zh: '按住左下 ◀ ▶ 行走', en: 'Hold ◀ ▶ (bottom left) to walk' },
+  jump: { zh: '点右下大圆键 跳跃', en: 'Tap the big button (bottom right) to jump' },
+  note: { zh: '点右侧 宫 商 角 徵 羽 弹奏\n墨魇头顶写着它的音，弹出同一个音，它便散去', en: 'Tap Gong Shang Jue Zhi Yu on the right to play\nAn ink wisp shows its note — play the same note to dispel it' },
+  glide: { zh: '空中按住跳跃键，以袖御风，缓缓滑翔', en: 'Hold jump in the air to glide on your sleeves' },
+  codex: { zh: '点右上卷轴图标，可查看已习曲谱', en: 'Tap the scroll icon (top right) to review melodies' },
+};
+const STR_TOUCH = {
+  anyKey: { zh: '轻触展卷', en: 'Tap to unroll the scroll' },
+  skip: { zh: '按住右上 ≫ 跳过', en: 'Hold ≫ (top right) to skip' },
+  replayKey: { zh: '再点一次', en: 'tap again' },
+};
+
 const PAGES = [
   { zh: '枯桐少时家贫，以一段烧焦的桐木自斫一琴，声如裂帛。云叟路过桥下，听了三日，没有走。', en: 'As a poor young man, Kutong carved a qin from a scorched piece of paulownia. It sounded like tearing silk. Yunsou, passing beneath a bridge, stood listening for three days and did not leave.' },
   { zh: '二人有约：琴成一曲，画成一景。春溪、夏竹、秋寺、冬岭，皆出于此约。', en: 'They made a pact: for every song finished, a landscape painted. The spring stream, the summer bamboo, the autumn temple, the winter ridge — all were born of that pact.' },

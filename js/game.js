@@ -72,7 +72,10 @@ class Game {
     this.mist = this.makeMist();
     this.touch = new TouchUI(this); this.input.touch = this.touch; if (this.touch.enabled) this.input.device = 'touch';
     addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => setTimeout(() => this.resize(), 120)); this.resize();
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play' && !this.menuStack.length) this.openMenu('pause'); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.state === 'play' && !this.menuStack.length) this.openMenu('pause');
+      try { if (SND.ctx) { if (document.hidden) SND.ctx.suspend(); else SND.ctx.resume(); } } catch (e) { }
+    });
     this.fontsReady = false;
     document.fonts.load('40px XWBrush', '弦外').then(() => document.fonts.load('20px XWBody', '弦外山河')).then(() => document.fonts.ready).then(() => { this.fontsReady = true; });
     setTimeout(() => { this.fontsReady = true; }, 4000);
@@ -174,22 +177,48 @@ class Game {
 
   // ---------- chapter card / loading ----------
   showCard(ch, cp) {
+    if (this.titleArt) { this.titleArt.width = this.titleArt.height = 0; this.titleArt = null; }
+    if (this.cut) { (this.cut.panels || []).forEach(p => { if (p && p.c && p.c.getContext) p.c.width = p.c.height = 0; }); this.cut = null; }
     this.state = 'card'; this.card = { ch, cp, t: 0, loaded: false }; this.fade = 0; this.fadeTarget = 0;
     SND.music.stop();
   }
   updateCard(dt, inp) {
     const c = this.card; c.t += dt;
-    if (!c.loaded && c.t > 1.2) { c.loaded = true; this.loadLevel(c.ch, c.cp); this.last = performance.now(); }
+    if (!c.loaded && c.t > 1.2) {
+      // one step per frame: free the old scroll, let the browser reclaim it, then paint the new one piece by piece
+      if (!c.steps) { c.steps = this.levelSteps(c.ch, c.cp); c.i = 0; c.fails = c.fails || 0; }
+      try {
+        c.steps[c.i++]();
+        if (c.i >= c.steps.length) { c.loaded = true; c.steps = null; }
+      } catch (e) {
+        console.warn('level load failed, retrying at lower resolution', e);
+        if (this.world) { this.world.dispose(); this.world = null; }
+        c.fails++; c.steps = null;
+        RS = Math.max(.5, RS * .75);
+        if (c.fails > 4) { c.failed = true; c.loaded = false; }
+      }
+      this.last = performance.now();
+    }
+    if (c.failed) { if (inp.pressed('confirm') || this.input.click) { this.menuStack = []; this.toTitle(); } return; }
     if (c.loaded && (c.t > 5.2 || (c.t > 2 && inp.pressed('confirm')))) { this.state = 'play'; this.fade = 1; this.fadeTarget = 0; this.startLevelAudio(); }
   }
-  loadLevel(ch, cp) {
-    if (this.world) this.world.dispose();
+  loadLevel(ch, cp) { for (const step of this.levelSteps(ch, cp)) step(); }
+  levelSteps(ch, cp) {
     const def = LEVELS[ch];
-    const W = this.world = new World(def, this);
     const learned = def.melody ? this.save.melodies.includes(def.melody) : false;
-    W.bloom = learned ? 1 : 0;
-    W.prerender(learned);
-    if (!learned) W.prerender(true);
+    let W;
+    const steps = [
+      () => { if (this.world) this.world.dispose(); this.world = null; this.player = null; },
+      () => { W = new World(def, this); W.bloom = learned ? 1 : 0; },
+    ];
+    // only the set that is visible now; the other one is painted on demand (see ensureGfx)
+    let ps = null;
+    for (let k = 0; k < 3; k++) steps.push(() => { if (!ps) ps = W.prerenderSteps(learned); ps[k](); });
+    steps.push(() => { this.world = W; this.setupLevel(ch, cp); });
+    return steps;
+  }
+  setupLevel(ch, cp) {
+    const def = LEVELS[ch], W = this.world;
     this.chapter = ch;
     const c = cp > 0 && W.cps[cp] ? W.cps[cp] : null;
     const [sx, sy] = c ? [c.x + 30, c.y] : def.start;
@@ -233,7 +262,7 @@ class Game {
     }
     if (this.banner) { this.banner.t += dt; if (this.banner.t > 2.4) this.banner = null; }
     const target = this.bloomTarget ?? (W.bloom);
-    if (W.bloom < target) { W.bloom = Math.min(target, W.bloom + dt * .35); if (W.bloom >= 1 && W.gfxColor) W.gfxInk = null; }
+    if (W.bloom < target) { W.bloom = Math.min(target, W.bloom + dt * .35); if (W.bloom >= 1 && W.gfxColor) W.freeSet(false); }
     if (this.scriptWait > 0) this.scriptWait -= dt;
     this.updateCam(dt);
     this.fx.ambient(W.theme, this.cam, dt, W.bloom > .5); this.fx.update(dt);
@@ -382,7 +411,7 @@ class Game {
     this.persist();
     this.banner = { kind, t: 0, learned: true };
     SND.success();
-    this.world.prerender(true); this.bloomTarget = 1;
+    this.bloomTarget = 1; this.ensureGfx();
     SND.music.play(LEVELS[this.chapter].music, 1);
     this.fx.sparkles(this.player.x, this.player.y - 120, 600, 90);
   }
@@ -608,7 +637,7 @@ class Game {
     ctx.font = '26px XWBody'; ctx.fillStyle = ink(.7); ctx.fillText(tr(ch.verse), VW / 2, 470);
     drawSeal(ctx, VW / 2 + (LANG === 'zh' ? 230 : 300), 300, 44, ['春', '夏', '秋', '冬', '亭'][c.ch]);
     ctx.globalAlpha = 1;
-    if (c.t > 1 && !c.loaded) { ctx.font = '18px XWBody'; ctx.fillStyle = ink(.45); ctx.fillText(tr(STR.loading), VW / 2, 620); }
+    if (c.t > 1 && !c.loaded) { ctx.font = '18px XWBody'; ctx.fillStyle = c.failed ? rgba(PAL.vermil, .9) : ink(.45); ctx.fillText(tr(c.failed ? STR.loadFail : STR.loading), VW / 2, 620); }
     ctx.drawImage(this.vignette, 0, 0, VW, VH);
   }
   drawCredits(ctx) {
@@ -628,7 +657,25 @@ class Game {
     drawSeal(ctx, VW / 2 + 110, Math.max(VH / 2, endY) - 40, 40, '弦外');
   }
 
+  // make sure the painted sets needed this frame exist; on low memory drop the cross-fade and/or resolution
+  ensureGfx() {
+    const W = this.world; if (!W) return;
+    const needC = W.bloom > 0 || (this.bloomTarget || 0) > 0, needI = W.bloom < 1;
+    if ((!needC || W.gfxColor) && (!needI || W.gfxInk)) return;
+    try {
+      if (needC && !W.gfxColor) W.prerender(true);
+      if (needI && !W.gfxInk) W.prerender(false);
+    } catch (e) {
+      console.warn('low memory while painting, skipping cross-fade', e);
+      W.dispose();
+      if (needC) { W.bloom = 1; this.bloomTarget = 1; }
+      for (let k = 0; k < 4; k++) {
+        try { W.prerender(needC); return; } catch (e2) { W.dispose(); RS = Math.max(.5, RS * .75); }
+      }
+    }
+  }
   drawPlay(ctx) {
+    this.ensureGfx();
     const W = this.world, T = W.T, P = this.player, t = this.t;
     const sx = (Math.random() - .5) * this.shake, sy = (Math.random() - .5) * this.shake;
     const cam = { x: this.cam.x + sx, y: this.cam.y + sy };

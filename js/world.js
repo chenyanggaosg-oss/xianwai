@@ -251,18 +251,29 @@ class World {
     }
     return { c, p };
   }
+  // painting is split into steps so the loader can spread it over several frames
+  prerenderSteps(colored) {
+    const g = {};
+    return [
+      () => { g.layers = this.paintLayers(colored); },
+      () => { g.world = this.paintWorld(colored); },
+      () => { if (colored) this.gfxColor = g; else this.gfxInk = g; if (!this.front) this.front = this.paintFront(); },
+    ];
+  }
   prerender(colored) {
-    if (colored && this.gfxColor) return;
-    if (!colored && this.gfxInk) return;
-    const g = { layers: this.paintLayers(colored), world: this.paintWorld(colored) };
-    if (colored) this.gfxColor = g; else this.gfxInk = g;
-    if (!this.front) this.front = this.paintFront();
+    if (colored ? this.gfxColor : this.gfxInk) return;
+    for (const step of this.prerenderSteps(colored)) step();
+  }
+  // release one painted set (ink or colour); width=0 frees the bitmap at once on iOS/Android
+  freeSet(colored) {
+    const g = colored ? this.gfxColor : this.gfxInk; if (!g) return;
+    (g.layers || []).forEach(l => { l.c.width = l.c.height = 0; });
+    if (g.world) g.world.width = g.world.height = 0;
+    if (colored) this.gfxColor = null; else this.gfxInk = null;
   }
   dispose() {
-    // free GPU/bitmap memory right away (matters on phones)
-    const free = g => { if (!g) return; g.layers.forEach(l => { l.c.width = l.c.height = 0; }); g.world.width = g.world.height = 0; };
-    free(this.gfxInk); free(this.gfxColor); if (this.front) { this.front.c.width = this.front.c.height = 0; }
-    this.gfxInk = this.gfxColor = null;
+    this.freeSet(false); this.freeSet(true);
+    if (this.front) { this.front.c.width = this.front.c.height = 0; this.front = null; }
   }
 
   // ---------- runtime ----------

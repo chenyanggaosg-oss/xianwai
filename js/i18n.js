@@ -8,6 +8,7 @@ const STR = {
   subtitle: { zh: 'Beyond the Strings', en: '弦外' },
   anyKey: { zh: '按任意键展卷', en: 'Press any key to unroll the scroll' },
   loading: { zh: '研墨中……', en: 'Grinding ink…' },
+  loadFail: { zh: '画卷展开失败（设备内存不足），轻触或按回车返回标题', en: 'Could not unroll this scroll (device out of memory). Tap or press Enter to return to the title.' },
   newGame: { zh: '展卷新游', en: 'New Journey' },
   cont: { zh: '续读', en: 'Continue' },
   codex: { zh: '卷轴', en: 'Archive' },

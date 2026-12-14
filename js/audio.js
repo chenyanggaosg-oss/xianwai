@@ -342,6 +342,8 @@ class Music {
   update() {
     if (!this.bus) return;
     const c = this.snd.ctx;
+    // after a stall (backgrounded tab, long load) skip ahead instead of firing every missed phrase at once
+    if (this.next < c.currentTime) this.next = c.currentTime + .1;
     while (this.next < c.currentTime + 1.0) this.schedule();
   }
   schedule() {

@@ -1,0 +1,298 @@
+'use strict';
+// ---------- Themes & level runtime ----------
+const THEMES = {
+  spring: {
+    sky: [[205, 222, 214], .45], sun: { x: .8, y: .2, r: 42, a: .55 },
+    mount: [
+      { p: .12, baseY: 385, height: 250, freq: .0034, sharp: 1.5, alpha: .2, blur: 2.4, seed: 11, fade: 240 },
+      { p: .3, baseY: 455, height: 250, freq: .005, sharp: 1.35, alpha: .3, blur: .9, line: 1.1, cun: .3, dots: .14, seed: 23 },
+      { p: .55, baseY: 528, height: 210, freq: .0078, sharp: 1.25, alpha: .42, line: 1.8, cun: .55, dots: .3, trees: .22, seed: 37 }],
+    trees: ['willow', 'peach', 'pine', 'peach'], gap: [300, 620], grass: true, particle: 'petal', top: [98, 146, 92], mid: [150, 130, 80],
+  },
+  summer: {
+    sky: [[200, 222, 210], .45], sun: { x: .7, y: .16, r: 36, a: .45 },
+    mount: [
+      { p: .12, baseY: 385, height: 300, freq: .006, sharp: 2.3, cut: .34, alpha: .2, blur: 2.4, seed: 12, fade: 240 },
+      { p: .3, baseY: 455, height: 290, freq: .0085, sharp: 2.1, cut: .33, alpha: .3, blur: .8, line: 1.1, cun: .32, dots: .2, seed: 24, ca: [52, 120, 120], cb: [80, 140, 90] },
+      { p: .55, baseY: 528, height: 230, freq: .011, sharp: 1.9, cut: .32, alpha: .4, line: 1.8, cun: .5, dots: .35, trees: .3, seed: 38, ca: [52, 120, 120], cb: [80, 140, 90] }],
+    trees: ['bamboo', 'bamboo', 'bamboo', 'pine'], gap: [170, 360], grass: true, particle: 'leaf', top: [80, 140, 96], mid: [120, 140, 90],
+  },
+  autumn: {
+    sky: [[230, 210, 180], .45], sun: { x: .76, y: .28, r: 50, a: .6 },
+    mount: [
+      { p: .12, baseY: 385, height: 260, freq: .0036, sharp: 1.6, alpha: .2, blur: 2.4, seed: 13, fade: 240, ca: [110, 110, 120], cb: [170, 120, 80], cc: [190, 110, 60] },
+      { p: .3, baseY: 455, height: 260, freq: .0055, sharp: 1.5, alpha: .3, blur: .9, line: 1.1, cun: .32, dots: .16, seed: 25, ca: [80, 100, 110], cb: [180, 110, 60], cc: [196, 90, 50] },
+      { p: .55, baseY: 528, height: 210, freq: .0082, sharp: 1.3, alpha: .42, line: 1.8, cun: .55, dots: .3, trees: .25, seed: 39, ca: [70, 96, 100], cb: [176, 100, 54], cc: [190, 80, 44] }],
+    trees: ['maple', 'pine', 'maple', 'maple'], gap: [280, 560], grass: true, autumn: true, particle: 'maple', top: [178, 112, 60], mid: [170, 110, 70],
+  },
+  winter: {
+    night: true, sky: [[40, 50, 72], .9], moon: { x: .72, y: .18, r: 34 },
+    mount: [
+      { p: .12, baseY: 385, height: 270, freq: .0036, sharp: 1.6, alpha: .3, blur: 2.2, seed: 14, fade: 240, snow: true },
+      { p: .3, baseY: 455, height: 260, freq: .0054, sharp: 1.45, alpha: .42, blur: .8, line: 1.1, cun: .3, seed: 26, snow: true },
+      { p: .55, baseY: 528, height: 220, freq: .008, sharp: 1.3, alpha: .55, line: 1.8, cun: .5, trees: .25, seed: 40, snow: true }],
+    trees: ['plum', 'pineSnow', 'pineSnow', 'plum'], gap: [320, 640], snow: true, particle: 'snow', top: [220, 228, 240], mid: [150, 160, 180],
+  },
+  finale: {
+    night: true, sky: [[34, 32, 40], .9], moon: { x: .5, y: .2, r: 30 },
+    mount: [
+      { p: .12, baseY: 385, height: 300, freq: .0045, sharp: 2, alpha: .35, blur: 2.4, seed: 15, fade: 240 },
+      { p: .3, baseY: 455, height: 280, freq: .0065, sharp: 1.8, alpha: .45, blur: .9, line: 1.2, cun: .35, seed: 27 },
+      { p: .55, baseY: 528, height: 220, freq: .009, sharp: 1.6, alpha: .58, line: 2, cun: .55, dots: .3, seed: 41 }],
+    trees: ['dead', 'pine', 'dead'], gap: [380, 700], particle: 'ash', top: [120, 120, 130], mid: [90, 90, 100],
+  },
+};
+
+let RS = 1; // render scale for pre-painted layers
+
+class World {
+  constructor(def, game) {
+    this.def = def; this.game = game;
+    this.id = def.id; this.theme = def.theme; this.T = THEMES[def.theme];
+    this.w = def.w; this.h = def.h; this.seed = def.seed;
+    const sv = game.save;
+    this.solids = def.solids.map(s => ({ ...s }));
+    this.waters = def.waters.map(w => ({ ...w, y: w.isHigh ? w.high : w.low, bottom: this.h + 300, dy: 0 }));
+    this.lotus = def.lotus.map(l => ({ ...l, x: l.cx - l.w / 2, y: 0, w: l.w, h: 12, oneway: true, dy: 0 }));
+    this.pillars = def.pillars.map(p => ({ ...p, h: p.raised ? p.hi : 0, dy: 0 }));
+    this.fogs = def.fogs.map(f => ({ ...f, alpha: 1 }));
+    this.hidden = def.hidden.map(h => ({ ...h, h: 12, vis: 0, oneway: true }));
+    this.gates = def.gates.map(g => ({ ...g, open: 0, opening: false }));
+    this.steles = def.steles.map(s => ({ ...s, progress: 0, solved: false }));
+    this.thorns = def.thorns.map(t => ({ ...t }));
+    this.enemies = def.enemies.map((e, i) => ({ ...e, x0: e.x, prog: 0, dying: 0, ph: i * 1.3, face: 1, dead: false }));
+    this.npcs = def.npcs.map(n => ({ ...n, met: false, awake: false }));
+    this.scrolls = def.scrolls.filter(s => !sv.scrolls.includes(s.idx)).map(s => ({ ...s }));
+    this.cps = def.cps.map(c => ({ ...c, lit: false }));
+    this.signs = def.signs.map(s => ({ ...s, a: 0 }));
+    this.triggers = def.triggers.map(t => ({ ...t, done: false }));
+    this.exit = def.exit; this.arena = def.arena;
+    this.lotus.forEach(l => { l.y = this.waters[l.water].y - 3; });
+    this.moonT = 0; this.bloom = 0; this.walls = [];
+    this.t = 0;
+    this.buildDecor();
+  }
+
+  // ---------- decor placement ----------
+  buildDecor() {
+    const r = rng(this.seed), T = this.T;
+    const avoid = [...this.npcs, ...this.steles, ...this.cps, ...this.signs, ...this.def.decor, ...(this.exit ? [this.exit] : [])].map(o => o.x);
+    const decor = this.def.decor.map(d => ({ ...d, back: true }));
+    const grounds = this.solids.filter(s => s.kind === 'ground');
+    for (const g of grounds) {
+      let x = g.x + rr(r, 40, 160);
+      while (x < g.x + g.w - 50) {
+        const ok = !avoid.some(a => Math.abs(a - x) < 110) && !this.pillars.some(p => x > p.x - 50 && x < p.x + p.w + 50) && !this.gates.some(q => Math.abs(q.x - x) < 90);
+        if (ok) decor.push({ type: T.trees[(r() * T.trees.length) | 0], x, y: g.y, s: rr(r, .7, 1.05), seed: (r() * 1e6) | 0 });
+        x += rr(r, T.gap[0], T.gap[1]);
+      }
+      if (r() < .5) { const rx = g.x + r() * g.w; if (!avoid.some(a => Math.abs(a - rx) < 80)) decor.push({ type: 'rockDecor', x: rx, y: g.y, s: rr(r, .6, 1), seed: (r() * 1e6) | 0 }); }
+    }
+    this.decor = decor;
+  }
+
+  // ---------- pre-painting ----------
+  paintLayers(colored) {
+    const T = this.T, layers = [];
+    for (const o of T.mount) {
+      const lw = VW + (this.w - VW) * o.p + 60, lh = VH + 120;
+      const c = makeCanvas(lw * RS, lh * RS), x = c.getContext('2d');
+      x.scale(RS, RS);
+      paintMountains(x, lw, lh, o, colored);
+      if (this.theme === 'autumn' && o.p === .3) { const pr = rng(5); for (let k = 0; k < 3; k++) paintPagoda(x, 500 + k * 1100 + rr(pr, 0, 300), ridgeY(500 + k * 1100, o) + 40, .7, colored ? .55 : .4); }
+      if (this.theme === 'spring' && o.p === .55) for (let k = 0; k < 4; k++) paintBridgeArch(x, 700 + k * 1300, 640, 90, 1, .35);
+      layers.push({ p: o.p, c });
+    }
+    return layers;
+  }
+  paintWorld(colored) {
+    const c = makeCanvas(this.w * RS, this.h * RS), x = c.getContext('2d');
+    x.scale(RS, RS);
+    const T = this.T, snow = !!T.snow;
+    // big back structures
+    for (const d of this.decor.filter(d => d.back)) this.paintDecor(x, d, colored);
+    const gs = this.solids.filter(s => s.kind === 'ground').sort((a, b) => b.y - a.y);
+    gs.forEach((s, i) => this.paintGround(x, s, colored, rng(this.seed + i * 7 + 1)));
+    for (const d of this.decor.filter(d => !d.back)) this.paintDecor(x, d, colored);
+    this.solids.forEach((s, i) => { if (s.kind === 'rock' || s.kind === 'pinnacle') this.paintRock(x, s, colored, rng(this.seed + i * 13)); });
+    // grass
+    if (T.grass) for (const s of gs) { const r = rng(this.seed + s.x); for (let gx = s.x + 10; gx < s.x + s.w - 10; gx += rr(r, 18, 60)) paintGrass(x, gx, s.y + 1, rr(r, .7, 1.3), r, colored, T.autumn); }
+    if (T.autumn && colored) for (const s of gs) { const r = rng(s.x + 3); for (let k = 0; k < s.w / 25; k++) blob(x, s.x + r() * s.w, s.y + rr(r, -1, 3), rr(r, 2, 4), rr(r, 1, 2), rgba([lerp(170, 220, r()), lerp(60, 120, r()), 40], .75)); }
+    this.thorns.forEach(t => drawThorns(x, t, 0));
+    if (this.exit) paintMoonGate(x, this.exit.x, this.exit.y, 1, colored, snow);
+    return c;
+  }
+  paintDecor(x, d, colored) {
+    const r = rng(d.seed * 977 + 13), snow = !!this.T.snow;
+    switch (d.type) {
+      case 'pine': paintPine(x, d.x, d.y, d.s, r, colored, false); break;
+      case 'pineSnow': paintPine(x, d.x, d.y, d.s, r, colored, true); break;
+      case 'willow': paintWillow(x, d.x, d.y, d.s, r, colored); break;
+      case 'peach': paintBlossomTree(x, d.x, d.y, d.s, r, colored, 'peach'); break;
+      case 'plum': paintBlossomTree(x, d.x, d.y, d.s, r, colored, 'plum'); break;
+      case 'maple': paintBlossomTree(x, d.x, d.y, d.s * 1.1, r, colored, 'maple'); break;
+      case 'bamboo': paintBamboo(x, d.x, d.y, d.s, r, colored); break;
+      case 'dead': paintDeadTree(x, d.x, d.y, d.s, r); break;
+      case 'rockDecor': paintRockDecor(x, d.x - 30 * d.s, d.y + 2, 60 * d.s, 26 * d.s, r, colored, snow); break;
+      case 'hut': paintHut(x, d.x, d.y, d.s, r, colored); break;
+      case 'pavilion': paintPavilion(x, d.x, d.y, d.s, colored, snow); break;
+      case 'temple': paintTemple(x, d.x, d.y, d.s, colored, snow); break;
+      case 'bridgeArch': paintBridgeArch(x, d.x, d.y + 30, 160, 1, .5); break;
+    }
+  }
+  neighborTop(x) { // highest ground top at column x (excluding)
+    let best = Infinity;
+    for (const s of this.solids) if (s.kind === 'ground' && x >= s.x && x < s.x + s.w) best = Math.min(best, s.y);
+    return best;
+  }
+  paintGround(x, s, colored, r) {
+    const T = this.T, snow = !!T.snow, bottom = this.h + 20;
+    const top = [];
+    for (let px = s.x; px <= s.x + s.w; px += 8) top.push([Math.min(px, s.x + s.w), s.y + Math.sin(px * .05) * 1.2 + (noise1(px * .02, s.x) - .5) * 3]);
+    const leftExposed = this.neighborTop(s.x - 2) > s.y + 4, rightExposed = this.neighborTop(s.x + s.w + 2) > s.y + 4;
+    const lx = s.x + (leftExposed ? 6 : 0), rx = s.x + s.w - (rightExposed ? 6 : 0);
+    x.beginPath(); x.moveTo(lx - 2, bottom);
+    x.lineTo(lx + 2, s.y + 30); x.lineTo(s.x, s.y + 2);
+    top.forEach(p => x.lineTo(p[0], p[1]));
+    x.lineTo(rx - 2, s.y + 30); x.lineTo(rx + 2, bottom); x.closePath();
+    x.fillStyle = rgba(PAL.paper, 1); x.fill();
+    const g = x.createLinearGradient(0, s.y, 0, s.y + 320);
+    if (colored) { g.addColorStop(0, rgba(T.top, .62)); g.addColorStop(.2, rgba(T.mid, .42)); g.addColorStop(.7, rgba(PAL.ochre, .12)); g.addColorStop(1, rgba(PAL.ochre, .04)); }
+    else { g.addColorStop(0, ink(snow ? .16 : .42)); g.addColorStop(.25, ink(.22)); g.addColorStop(.8, ink(.07)); g.addColorStop(1, ink(.03)); }
+    x.fillStyle = g; x.fill();
+    // concentrated ink under the edge
+    for (let k = 0; k < 2; k++) {
+      x.beginPath(); top.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]));
+      for (let i = top.length - 1; i >= 0; i--) x.lineTo(top[i][0], top[i][1] + (10 + k * 22) * (.5 + noise1(top[i][0] * .013, s.x + k)));
+      x.closePath(); x.fillStyle = colored ? rgba(T.top, snow ? .12 : .22) : ink(snow ? .05 : .1); x.fill();
+    }
+    // earth texture
+    for (let k = 0; k < s.w / 5; k++) {
+      const ex = s.x + r() * s.w, ey = s.y + 8 + Math.pow(r(), 1.8) * 200;
+      if (ey > s.y + 260) continue;
+      brush(x, [[ex, ey], [ex + rr(r, 6, 18), ey + rr(r, -2, 3)]], rr(r, 1, 2.4), colored ? rgba([70, 60, 40], .12 + r() * .15) : ink(.07 + r() * .16), .3, .4);
+    }
+    for (let k = 0; k < s.w / 40; k++) blob(x, s.x + r() * s.w, s.y + 4 + r() * 18, rr(r, 1, 2.4), rr(r, .8, 1.6), ink(.5));
+    // strata & hemp-fibre strokes across the body (披麻皴)
+    for (let yy = s.y + 70; yy < Math.min(bottom, s.y + 520); yy += rr(r, 40, 70)) {
+      const pts = []; for (let px = s.x + 10; px <= s.x + s.w - 10; px += 24) pts.push([px, yy + Math.sin(px * .01 + yy) * 6 + (noise1(px * .03, yy) - .5) * 8]);
+      if (pts.length > 2) dryBrush(x, pts, 5, a => colored ? rgba([90, 70, 50], .06 + a * .08) : ink(.04 + a * .08), r, 3);
+    }
+    for (let k = 0; k < s.w / 30; k++) {
+      const hx = s.x + 10 + r() * (s.w - 20), hy = s.y + 40 + Math.pow(r(), 1.4) * 380, L = rr(r, 20, 60);
+      brush(x, [[hx, hy], [hx + rr(r, -4, 4), hy + L * .5], [hx + rr(r, -6, 6), hy + L]], rr(r, 1, 2), colored ? rgba([70, 60, 40], .1 + r() * .12) : ink(.06 + r() * .12), .2, .5);
+    }
+    // top edge (dry brush)
+    dryBrush(x, top, 7, a => ink(.55 + a * .35), r, 5);
+    brush(x, top, 2.2, ink(.8), .02, .02, .6);
+    // sides
+    const side = (sx, dir) => {
+      const pts = []; for (let k = 0; k <= 12; k++) pts.push([sx + dir * (Math.sin(k * 1.3) * 3 + k * .4), s.y + k * 22]);
+      brush(x, pts, 7, ink(.8), 0, 1, .15); dryBrush(x, pts.map(p => [p[0] + dir * 6, p[1]]), 6, a => ink(.25 + a * .3), r, 4);
+      for (let k = 0; k < 8; k++) { const yy = s.y + 20 + k * 28; brush(x, [[sx + dir * 4, yy], [sx + dir * 18, yy + 10], [sx + dir * 22, yy + 24]], 1.6, ink(.35), .2, .5); }
+    };
+    if (leftExposed) side(s.x, 1);
+    if (rightExposed) side(s.x + s.w, -1);
+    if (snow) {
+      brush(x, top.map(p => [p[0], p[1] - 2]), 9, 'rgba(252,252,255,.97)', .03, .03, .6);
+      brush(x, top.map(p => [p[0], p[1] + 6]), 3, colored ? 'rgba(120,140,180,.45)' : ink(.2), .05, .05, .4);
+    }
+  }
+  paintRock(x, s, colored, r) {
+    const T = this.T, snow = !!T.snow;
+    const pin = s.kind === 'pinnacle', depth = pin ? Math.min(s.h, 420) : s.h + 26;
+    const tint = colored ? (this.theme === 'autumn' ? [150, 100, 60] : PAL.azure) : [24, 21, 19];
+    let L = [], R = [];
+    if (pin) {
+      for (let k = 0; k <= 12; k++) { const t = k / 12; L.push([s.x - 2 - t * 22 + Math.sin(k * 1.9) * 4, s.y + t * depth]); R.push([s.x + s.w + 2 + t * 20 + Math.sin(k * 2.3 + 1) * 4, s.y + t * depth]); }
+    } else {
+      const n = 10;
+      for (let i = 0; i <= n; i++) { const t = i / n; L.push([s.x + s.w * t, s.y + depth * (.35 + .65 * Math.sin(t * Math.PI)) * rr(r, .8, 1.1)]); }
+    }
+    x.beginPath(); x.moveTo(s.x - 3, s.y); x.lineTo(s.x + s.w + 3, s.y);
+    if (pin) { R.forEach(p => x.lineTo(p[0], p[1])); for (let i = L.length - 1; i >= 0; i--) x.lineTo(L[i][0], L[i][1]); }
+    else for (let i = L.length - 1; i >= 0; i--) x.lineTo(L[i][0], L[i][1]);
+    x.closePath();
+    x.fillStyle = rgba(PAL.paper, 1); x.fill();
+    const g = x.createLinearGradient(0, s.y, 0, s.y + depth);
+    if (colored) { g.addColorStop(0, rgba(tint, .75)); g.addColorStop(.45, rgba(PAL.green, .38)); g.addColorStop(1, rgba(PAL.ochre, .12)); }
+    else { g.addColorStop(0, ink(.6)); g.addColorStop(.5, ink(.3)); g.addColorStop(1, ink(.06)); }
+    x.fillStyle = g; x.fill();
+    // light face on one side (留白)
+    x.save(); x.clip();
+    const lg = x.createLinearGradient(s.x, 0, s.x + s.w, 0); lg.addColorStop(0, 'rgba(238,230,212,0)'); lg.addColorStop(.65, 'rgba(238,230,212,.45)'); lg.addColorStop(1, 'rgba(238,230,212,0)');
+    x.fillStyle = lg; x.fillRect(s.x - 30, s.y + 10, s.w + 60, depth);
+    // axe-cut strokes (斧劈皴)
+    const k = pin ? s.w * .9 + depth * .25 : s.w * .3;
+    for (let i = 0; i < k; i++) {
+      const sx = s.x - 10 + r() * (s.w + 20), sy = s.y + 8 + Math.pow(r(), 1.3) * (pin ? depth * .9 : depth * .6), len = rr(r, 10, pin ? 34 : 18);
+      brush(x, [[sx, sy], [sx - len * .35, sy + len * .5], [sx - len * .3, sy + len]], rr(r, 1.4, pin ? 4 : 2.6), colored ? rgba([30, 40, 40], .18 + r() * .25) : ink(.18 + r() * .3), .1, .6, .1);
+    }
+    for (let i = 0; i < (pin ? depth / 40 : 2); i++) { const yy = s.y + 20 + r() * depth * .9; brush(x, [[s.x - 20, yy], [s.x + s.w * .5, yy + rr(r, -4, 6)], [s.x + s.w + 20, yy + rr(r, -3, 8)]], 1.4, ink(.25), .3, .3); }
+    x.restore();
+    const topLine = []; for (let px = s.x - 3; px <= s.x + s.w + 3; px += 6) topLine.push([px, s.y + (noise1(px * .1, s.x) - .5) * 2]);
+    brush(x, topLine, 4.5, ink(.9), .05, .05, .5);
+    if (pin) { brush(x, wobble(L, 1, r), 4.5, ink(.85), 0, 1, .15); brush(x, wobble(R, 1, r), 3.5, ink(.75), 0, 1, .15); }
+    else brush(x, wobble(L, 1.2, r), 3, ink(.8), .1, .1, .3);
+    for (let i = 0; i < s.w / 22; i++) blob(x, s.x + r() * s.w, s.y + 2 + r() * 4, rr(r, 1.2, 2.6), rr(r, 1, 1.8), colored ? 'rgba(40,80,50,.8)' : ink(.7));
+    if (snow) brush(x, topLine.map(p => [p[0], p[1] - 3]), 7, 'rgba(252,252,255,.97)', .1, .1, .5);
+  }
+  paintFront() {
+    const p = 1.25, lw = VW + (this.w - VW) * p + 60, lh = VH + 240;
+    const c = makeCanvas(lw * RS * .5, lh * RS * .5), x = c.getContext('2d');
+    x.scale(RS * .5, RS * .5);
+    const r = rng(this.seed + 99);
+    x.filter = 'blur(3px)';
+    for (let px = 600; px < lw; px += rr(r, 700, 1300)) {
+      const kind = r();
+      if (kind < .5) { for (let k = 0; k < 9; k++) { const a = -Math.PI / 2 + rr(r, -.9, .9), L = rr(r, 60, 150); brush(x, quad([px + k * 6, lh], [px + k * 6 + Math.cos(a) * L * .3, lh - L * .7], [px + k * 6 + Math.cos(a) * L, lh + Math.sin(a) * L], 8), rr(r, 5, 9), ink(.72), 0, 1, .05); } }
+      else if (this.theme === 'summer') { for (let k = 0; k < 7; k++) { const sx = px + rr(r, -40, 40); brush(x, quad([sx, -10], [sx + 20, 40], [sx + rr(r, 40, 90), rr(r, 70, 130)], 8), rr(r, 10, 16), ink(.7), .05, .9, .03); } }
+      else { const pts = bez([px, -20], [px + 60, 30], [px + 140, 20], [px + 260, 60], 14); brush(x, pts, 14, ink(.75), 0, 1, .2); if (this.T.trees.includes('pine') || this.T.trees.includes('pineSnow')) pineCluster(x, px + 250, 60, 44, r, false, !!this.T.snow); }
+    }
+    return { c, p };
+  }
+  prerender(colored) {
+    if (colored && this.gfxColor) return;
+    if (!colored && this.gfxInk) return;
+    const g = { layers: this.paintLayers(colored), world: this.paintWorld(colored) };
+    if (colored) this.gfxColor = g; else this.gfxInk = g;
+    if (!this.front) this.front = this.paintFront();
+  }
+  dispose() { this.gfxInk = this.gfxColor = null; }
+
+  // ---------- runtime ----------
+  colliders() {
+    const out = this.solids.slice();
+    for (const l of this.lotus) out.push(l);
+    for (const p of this.pillars) if (p.h > 1) { p.x2 = p.x; out.push({ x: p.x, y: p.base - p.h, w: p.w, h: p.h, ref: p, dy: p.dy }); }
+    for (const f of this.fogs) if (f.alpha > .4) out.push(f);
+    for (const h of this.hidden) if (h.vis > .6) out.push(h);
+    for (const g of this.gates) if (g.open < .7) out.push({ x: g.x, y: g.y + g.h * easeInOut(g.open), w: g.w, h: g.h * (1 - easeInOut(g.open)), ref: g });
+    for (const w of this.walls) out.push(w);
+    return out;
+  }
+  update(dt) {
+    this.t += dt;
+    for (const w of this.waters) {
+      const tgt = w.isHigh ? w.high : w.low, prev = w.y;
+      w.y += clamp(tgt - w.y, -150 * dt, 150 * dt); w.dy = w.y - prev;
+    }
+    for (const l of this.lotus) { const prev = l.y; l.y = this.waters[l.water].y - 3; l.dy = l.y - prev; }
+    for (const p of this.pillars) {
+      const tgt = p.raised ? p.hi : 0, prev = p.h;
+      p.h += clamp(tgt - p.h, -280 * dt, 280 * dt); p.dy = -(p.h - prev);
+    }
+    for (const f of this.fogs) if (f.cleared) f.alpha = Math.max(0, f.alpha - dt * 1.2);
+    if (this.moonT > 0) this.moonT -= dt;
+    for (const h of this.hidden) h.vis = clamp(h.vis + (this.moonT > 0 ? dt * 3 : -dt * (this.moonT > -1.5 ? .6 : 1.5)), 0, 1);
+    for (const g of this.gates) if (g.opening) g.open = Math.min(1, g.open + dt * .7);
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      if (e.dying > 0) { e.dying += dt * 1.6; if (e.dying >= 1) e.dead = true; continue; }
+      const ox = e.x;
+      e.x = e.x0 + Math.sin(this.t * .7 + e.ph) * e.range;
+      e.face = e.x > ox ? 1 : -1;
+    }
+  }
+  revealed() { return this.moonT > 0; }
+}

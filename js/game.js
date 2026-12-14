@@ -1,0 +1,893 @@
+'use strict';
+const BF = px => LANG === 'zh' ? px + 'px XWBrush' : Math.round(px * .8) + 'px XWBody';
+// ---------- input ----------
+const KEYS = {
+  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
+  jump: ['Space', 'ArrowUp', 'KeyW'],
+  n0: ['Digit1', 'Numpad1', 'KeyH'], n1: ['Digit2', 'Numpad2', 'KeyJ'], n2: ['Digit3', 'Numpad3', 'KeyK'], n3: ['Digit4', 'Numpad4', 'KeyL'], n4: ['Digit5', 'Numpad5', 'Semicolon'],
+  interact: ['KeyE', 'ArrowDown', 'KeyS'], pause: ['Escape', 'KeyP'], codex: ['Tab', 'KeyC'],
+  confirm: ['Enter', 'Space', 'KeyE', 'NumpadEnter'], back: ['Escape', 'Backspace'],
+};
+const PAD = { 0: ['jump', 'confirm'], 1: ['n3', 'back'], 2: ['n1'], 3: ['n2'], 4: ['n0'], 5: ['n4'], 6: ['interact'], 7: ['interact'], 8: ['codex'], 9: ['pause'], 12: ['up'], 13: ['down', 'interact'], 14: ['left'], 15: ['right'] };
+class Input {
+  constructor() {
+    this.keys = new Set(); this.taps = new Set(); this.noteQ = []; this.cur = new Set(); this.prev = new Set(); this.device = 'kb'; this.any = false; this.click = false;
+    const all = new Set(Object.values(KEYS).flat());
+    addEventListener('keydown', e => { if (all.has(e.code)) e.preventDefault(); this.keys.add(e.code); if (!e.repeat) { this.taps.add(e.code); for (let n = 0; n < 5; n++) if (KEYS['n' + n].includes(e.code)) this.noteQ.push(n); } this.device = 'kb'; this.any = true; });
+    addEventListener('keyup', e => this.keys.delete(e.code));
+    addEventListener('blur', () => this.keys.clear());
+    addEventListener('pointerdown', () => { this.any = true; this.click = true; });
+  }
+  poll() {
+    const v = new Set();
+    for (const b in KEYS) if (KEYS[b].some(c => this.keys.has(c) || this.taps.has(c))) v.add(b);
+    this.taps.clear();
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [], padSet = new Set();
+    for (const gp of pads) {
+      if (!gp || !gp.connected) continue;
+      let used = false;
+      gp.buttons.forEach((b, i) => { if (b.pressed && PAD[i]) { PAD[i].forEach(x => { v.add(x); padSet.add(x); }); used = true; } });
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+      if (ax < -.4) { v.add('left'); used = true; } if (ax > .4) { v.add('right'); used = true; }
+      if (ay < -.6) { v.add('up'); used = true; } if (ay > .6) { v.add('down'); used = true; }
+      if (used) { this.device = 'pad'; if (!this.padWas) this.any = true; }
+      this.padWas = used;
+    }
+    for (let n = 0; n < 5; n++) if (padSet.has('n' + n) && !(this.padPrev || new Set()).has('n' + n)) this.noteQ.push(n);
+    this.padPrev = padSet;
+    this.prev = this.cur; this.cur = v;
+  }
+  takeNotes() { const q = this.noteQ; this.noteQ = []; return q; }
+  down(b) { return this.cur.has(b); }
+  pressed(b) { return this.cur.has(b) && !this.prev.has(b); }
+  endFrame() { this.any = false; this.click = false; this.noteQ.length = 0; }
+}
+
+// ---------- save ----------
+const SAVE_KEY = 'xianwai_save_v1';
+function defaultSave(prevSettings, prevAch) {
+  return {
+    chapter: 0, cp: 0, melodies: [], scrolls: [], done: [], started: false, finished: false, ach: prevAch || [],
+    settings: prevSettings || { music: .7, sfx: .8, lang: (navigator.language || 'zh').startsWith('zh') ? 'zh' : 'en', full: false },
+  };
+}
+function loadSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.settings) return Object.assign(defaultSave(), s); } catch (e) { } return defaultSave(); }
+
+const NATIVE = window.xwNative || null;
+
+// ---------- game ----------
+class Game {
+  constructor(canvas) {
+    this.cv = canvas; this.ctx = canvas.getContext('2d');
+    this.input = new Input(); this.fx = new FX();
+    this.save = loadSave(); LANG = this.save.settings.lang;
+    this.state = 'boot'; this.t = 0; this.cam = { x: 0, y: 0 }; this.shake = 0; this.fade = 1; this.fadeTarget = 0;
+    this.menuStack = []; this.noteBuf = []; this.noteFlash = [0, 0, 0, 0, 0]; this.toasts = [];
+    this.paper = makePaper(VW, VH); this.vignette = makeVignette(VW, VH);
+    this.dark = makeCanvas(VW, VH);
+    this.mist = this.makeMist();
+    addEventListener('resize', () => this.resize()); this.resize();
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play' && !this.menuStack.length) this.openMenu('pause'); });
+    this.fontsReady = false;
+    document.fonts.load('40px XWBrush', '弦外').then(() => document.fonts.load('20px XWBody', '弦外山河')).then(() => document.fonts.ready).then(() => { this.fontsReady = true; });
+    setTimeout(() => { this.fontsReady = true; }, 4000);
+    this.last = performance.now();
+    requestAnimationFrame(ts => this.frame(ts));
+  }
+  persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.save)); } catch (e) { } }
+  resize() {
+    const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+    this.cv.width = Math.round(w * dpr); this.cv.height = Math.round(h * dpr);
+    this.cv.style.width = w + 'px'; this.cv.style.height = h + 'px';
+    this.scale = Math.min(w / VW, h / VH); this.dpr = dpr;
+    this.ox = (w - VW * this.scale) / 2; this.oy = (h - VH * this.scale) / 2;
+    RS = clamp(Math.round(this.scale * dpr * 4) / 4, 1, 1.25);
+  }
+  makeMist() {
+    const c = makeCanvas(1600, 220), x = c.getContext('2d');
+    for (let i = 0; i < 26; i++) {
+      const px = Math.random() * 1600, py = 110 + rr(Math.random, -30, 30), R = rr(Math.random, 120, 260);
+      const g = x.createRadialGradient(px, py, 0, px, py, R); g.addColorStop(0, 'rgba(246,242,232,.55)'); g.addColorStop(1, 'rgba(246,242,232,0)');
+      x.fillStyle = g; x.save(); x.translate(px, py); x.scale(1, .3); x.translate(-px, -py); x.fillRect(px - R, py - R, R * 2, R * 2); x.restore();
+    }
+    return c;
+  }
+  achieve(id) {
+    if (this.save.ach.includes(id)) return;
+    this.save.ach.push(id); this.persist();
+    try { NATIVE && NATIVE.achievement(id); } catch (e) { }
+    this.toasts.push({ text: tr(ACHIEVEMENTS[id]), t: 0 });
+  }
+  setLang(l) { LANG = l; this.save.settings.lang = l; this.persist(); document.title = tr(STR.title); }
+
+  // ---------- loop ----------
+  frame(ts) {
+    const dt = Math.min(1 / 30, (ts - this.last) / 1000); this.last = ts;
+    this.input.poll();
+    try { this.update(dt); this.render(); } catch (e) { console.error(e); }
+    this.input.endFrame();
+    requestAnimationFrame(t => this.frame(t));
+  }
+  update(dt) {
+    this.t += dt;
+    const inp = this.input;
+    if (SND.ctx) SND.update(dt);
+    this.fade += clamp(this.fadeTarget - this.fade, -dt * 2, dt * 2);
+    this.toasts.forEach(t => t.t += dt); this.toasts = this.toasts.filter(t => t.t < 4);
+    for (let i = 0; i < 5; i++) this.noteFlash[i] = Math.max(0, this.noteFlash[i] - dt * 3);
+    if (this.menuStack.length) { this.updateMenu(inp); return; }
+    switch (this.state) {
+      case 'boot':
+        if (this.fontsReady && (inp.any)) {
+          SND.init(); SND.setVolumes(this.save.settings.music, this.save.settings.sfx);
+          if (this.save.settings.full) this.setFullscreen(true);
+          this.toTitle();
+        }
+        break;
+      case 'title': this.updateTitle(dt, inp); break;
+      case 'cutscene': this.cut.update(dt, inp); break;
+      case 'card': this.updateCard(dt, inp); break;
+      case 'play': this.updatePlay(dt, inp); break;
+      case 'credits': this.updateCredits(dt, inp); break;
+    }
+  }
+
+  // ---------- title ----------
+  toTitle() {
+    this.state = 'title'; this.fade = 1; this.fadeTarget = 0; this.titleIdx = 0; this.fx.clear();
+    if (!this.titleArt) this.titleArt = paintScene({ colored: false, pavilion: [960, 600, .8], seed: 5 });
+    SND.music.play('title', 1); SND.setAmbience('title');
+    this.world = null; this.boss = null;
+  }
+  titleItems() {
+    const it = [];
+    if (this.save.started) it.push(['cont', () => this.continueGame()]);
+    it.push(['newGame', () => this.save.started ? this.openMenu('confirm') : this.newGame()]);
+    it.push(['codex', () => this.openMenu('codex')]);
+    it.push(['settings', () => this.openMenu('settings')]);
+    if (NATIVE) it.push(['quit', () => NATIVE.quit()]);
+    return it;
+  }
+  updateTitle(dt, inp) {
+    const it = this.titleItems();
+    if (inp.pressed('down')) { this.titleIdx = (this.titleIdx + 1) % it.length; SND.ui(); }
+    if (inp.pressed('up')) { this.titleIdx = (this.titleIdx + it.length - 1) % it.length; SND.ui(); }
+    this.titleIdx = clamp(this.titleIdx, 0, it.length - 1);
+    if (inp.pressed('confirm')) { SND.uiOk(); it[this.titleIdx][1](); }
+    this.fx.ambient('spring', { x: 0, y: 0 }, dt, false); this.fx.update(dt);
+  }
+  newGame() {
+    this.save = defaultSave(this.save.settings, this.save.ach); this.save.started = true; this.persist();
+    SND.music.play('title', .3);
+    this.state = 'cutscene'; this.fade = 1; this.fadeTarget = 0;
+    this.cut = makePrologue(this, () => this.showCard(0, 0));
+  }
+  continueGame() { this.showCard(Math.min(this.save.chapter, 4), this.save.cp); }
+
+  // ---------- chapter card / loading ----------
+  showCard(ch, cp) {
+    this.state = 'card'; this.card = { ch, cp, t: 0, loaded: false }; this.fade = 0; this.fadeTarget = 0;
+    SND.music.stop();
+  }
+  updateCard(dt, inp) {
+    const c = this.card; c.t += dt;
+    if (!c.loaded && c.t > 1.2) { c.loaded = true; this.loadLevel(c.ch, c.cp); this.last = performance.now(); }
+    if (c.loaded && (c.t > 5.2 || (c.t > 2 && inp.pressed('confirm')))) { this.state = 'play'; this.fade = 1; this.fadeTarget = 0; this.startLevelAudio(); }
+  }
+  loadLevel(ch, cp) {
+    if (this.world) this.world.dispose();
+    const def = LEVELS[ch];
+    const W = this.world = new World(def, this);
+    const learned = def.melody ? this.save.melodies.includes(def.melody) : false;
+    W.bloom = learned ? 1 : 0;
+    W.prerender(learned);
+    if (!learned) W.prerender(true);
+    this.chapter = ch;
+    const c = cp > 0 && W.cps[cp] ? W.cps[cp] : null;
+    const [sx, sy] = c ? [c.x + 30, c.y] : def.start;
+    this.player = new Player(sx, sy); this.player.game = this;
+    W.cps.forEach((q, i) => { if (i <= cp) q.lit = true; });
+    this.activeCp = Math.max(0, cp);
+    W.npcs.forEach(n => { if (n.melody && this.save.melodies.includes(n.melody)) { n.met = true; n.awake = true; } });
+    W.triggers.forEach(t => { if (cp > 0 && W.cps[cp] && t.x < W.cps[cp].x) t.done = true; });
+    this.fadeTarget = 0; this.bloomTarget = null;
+    this.fx.clear(); this.noteBuf = []; this.script = null; this.scriptBusy = false; this.dialog = null; this.teach = null; this.banner = null; this.boss = null; this.pageView = null; this.exiting = false; this.respawnT = 0;
+    this.snapCam();
+  }
+  startLevelAudio() {
+    const def = LEVELS[this.chapter];
+    const learned = def.melody && this.save.melodies.includes(def.melody);
+    SND.music.play(def.music, learned ? 1 : .3); SND.setAmbience(def.theme);
+  }
+
+  // ---------- play ----------
+  updatePlay(dt, inp) {
+    const W = this.world, P = this.player;
+    if (inp.pressed('pause') && !this.dialog) { this.openMenu('pause'); return; }
+    if (inp.pressed('codex') && !this.dialog && !this.teach) { this.openMenu('codex'); return; }
+    if (this.pageView) { this.pageView.t += dt; if (this.pageView.t > .5 && (inp.pressed('confirm') || inp.pressed('jump') || inp.pressed('back'))) this.pageView = null; return; }
+    const frozen = !!this.dialog || !!this.teach || this.respawnT > 0 || this.exiting || (this.boss && this.boss.phase === 4);
+    if (this.dialog) this.updateDialog(dt, inp);
+    this.runScript(dt);
+    const notes = inp.takeNotes();
+    if (!this.dialog && this.respawnT <= 0 && !this.exiting) for (const i of notes) this.onNote(i);
+    W.update(dt);
+    const steps = 2;
+    for (let s = 0; s < steps; s++) P.update(dt / steps, inp, W, frozen);
+    if (this.teach) this.updateTeach(dt);
+    if (this.boss) this.boss.update(dt);
+    this.interactions(dt, inp);
+    if (this.respawnT > 0) {
+      const before = this.respawnT; this.respawnT -= dt;
+      if (before > .6 && this.respawnT <= .6) this.doRespawn();
+      this.fade = this.respawnT > .6 ? clamp((1.2 - this.respawnT) / .5, 0, 1) : clamp(this.respawnT / .6, 0, 1);
+      this.fadeTarget = this.fade;
+    }
+    if (this.banner) { this.banner.t += dt; if (this.banner.t > 2.4) this.banner = null; }
+    const target = this.bloomTarget ?? (W.bloom);
+    if (W.bloom < target) { W.bloom = Math.min(target, W.bloom + dt * .35); if (W.bloom >= 1 && W.gfxColor) W.gfxInk = null; }
+    if (this.scriptWait > 0) this.scriptWait -= dt;
+    this.updateCam(dt);
+    this.fx.ambient(W.theme, this.cam, dt, W.bloom > .5); this.fx.update(dt);
+  }
+  interactions(dt, inp) {
+    const W = this.world, P = this.player, [pcx, pcy] = P.center();
+    if (this.respawnT > 0 || this.exiting) return;
+    // hazards
+    if (P.y > W.h + 80) { this.fall(); return; }
+    for (const w of W.waters) if (P.x > w.x && P.x < w.x + w.w && P.y > w.y + 18) { this.fall(); return; }
+    const pr = P.rect();
+    for (const th of W.thorns) if (overlap(pr, th)) this.hurt(th.x + th.w / 2);
+    for (const e of W.enemies) if (!e.dead && e.dying <= 0 && Math.hypot(e.x - pcx, e.y - pcy) < e.r + 13) this.hurt(e.x);
+    // checkpoints
+    W.cps.forEach((c, i) => {
+      if (!c.lit && Math.abs(P.x - c.x) < 46 && Math.abs(P.y - c.y) < 90) {
+        c.lit = true; this.activeCp = i; SND.checkpoint(); this.fx.ring(c.x, c.y - 44, 80, [255, 190, 100], 1.2, 3);
+        if (this.chapter >= this.save.chapter) { this.save.chapter = this.chapter; this.save.cp = i; this.persist(); }
+      } else if (c.lit && i > this.activeCp && Math.abs(P.x - c.x) < 46) this.activeCp = i;
+    });
+    // pages
+    for (let i = W.scrolls.length - 1; i >= 0; i--) {
+      const s = W.scrolls[i];
+      if (Math.hypot(s.x - pcx, s.y - pcy) < 34) {
+        W.scrolls.splice(i, 1); this.save.scrolls.push(s.idx); this.persist(); SND.pickup(); this.fx.burst(s.x, s.y, true, 14, [240, 210, 150]);
+        this.pageView = { idx: s.idx, t: 0 };
+        if (this.save.scrolls.length >= PAGES.length) this.achieve('ACH_PAGES');
+      }
+    }
+    // npcs
+    this.nearNpc = null;
+    for (const n of W.npcs) {
+      const d = Math.abs(n.x - P.x), dy = Math.abs(n.y - P.y);
+      if (d < 150 && dy < 120) {
+        if (!n.met && n.melody && !this.save.melodies.includes(n.melody) && !this.script && !this.dialog) {
+          n.met = true; n.awake = true;
+          this.script = [{ say: n.pre }, { teach: n.melody, npc: n }, { learn: n.melody }, { wait: 1.6 }, { say: n.post }];
+          P.vx = 0;
+        } else if (n.met && !this.dialog && !this.script) {
+          this.nearNpc = n;
+          if (inp.pressed('interact')) this.say(n.again);
+        }
+      }
+    }
+    W.signs.forEach(s => { const near = Math.abs(s.x - P.x) < 170 && Math.abs(s.y - P.y) < 150; s.a = clamp(s.a + (near ? dt * 3 : -dt * 3), 0, 1); });
+    for (const t of W.triggers) if (!t.done && P.x > t.x && !this.dialog && !this.script) { t.done = true; this.say(t.dialog); }
+    W.steles.forEach(s => s.near = Math.abs(s.x - P.x) < 200 && Math.abs(s.y - P.y) < 160);
+    if (W.exit && Math.abs(P.x - W.exit.x) < 26 && P.onGround && Math.abs(P.y - W.exit.y) < 20) this.completeChapter();
+    if (W.arena && !this.boss && P.x > W.arena.trigger) {
+      W.walls = [{ x: W.arena.x0 - 40, y: -600, w: 40, h: 1600 }, { x: W.arena.x1, y: -600, w: 40, h: 1600 }];
+      this.boss = new Boss(this, W.arena); this.boss.start();
+      SND.music.play('finale', 1); this.lockCam = true;
+    }
+  }
+  fall() { this.player.hp = 0; SND.hurt(); this.shake = 6; this.respawnT = 1.2; }
+  hurt(fromX) {
+    const P = this.player;
+    if (P.inv > 0 || this.respawnT > 0) return;
+    P.hp--; P.inv = 1.4; P.vx = Math.sign(P.x - fromX || 1) * 320; P.vy = -420; P.onGround = false; P.ground = null;
+    SND.hurt(); this.shake = 9; this.fx.burst(P.x, P.y - 24, false, 8, [24, 21, 19]);
+    if (P.hp <= 0) this.respawnT = 1.2;
+  }
+  doRespawn() {
+    const W = this.world, P = this.player;
+    let x, y;
+    if (this.boss) { x = W.arena.x0 + 120; y = 600; }
+    else { const c = W.cps[this.activeCp] || { x: W.def.start[0] - 30, y: W.def.start[1] }; x = c.x + 30; y = c.y; }
+    P.x = x; P.y = y; P.vx = P.vy = 0; P.hp = 5; P.inv = 1.2; P.ground = null; P.ribbon.forEach(q => { q.x = q.px = x; q.y = q.py = y - 46; });
+    this.snapCam();
+  }
+  completeChapter() {
+    if (this.exiting) return;
+    this.exiting = true; this.fadeTarget = 1;
+    const ch = this.chapter;
+    if (!this.save.done.includes(ch)) this.save.done.push(ch);
+    this.achieve(['ACH_CH1', 'ACH_CH2', 'ACH_CH3', 'ACH_CH4'][ch]);
+    const next = ch + 1;
+    if (next > this.save.chapter) { this.save.chapter = next; this.save.cp = 0; }
+    this.persist();
+    SND.music.stop();
+    setTimeout(() => this.showCard(next, 0), 1400);
+  }
+
+  // ---------- notes & melodies ----------
+  onNote(i) {
+    const W = this.world, P = this.player;
+    SND.playNote(i); P.playT = .3; this.noteFlash[i] = 1;
+    this.fx.glyph(P.x + P.facing * 10, P.y - 64, i); this.fx.ring(P.x, P.y - 24, 90, W.bloom > .5 ? MELODIES[MELODY_ORDER[Math.min(i, 3)]].color : null, .8, 2);
+    this.achieve('ACH_FIRST_NOTE');
+    if (this.teach) { this.teachNote(i); return; }
+    if (this.boss) this.boss.onNote(i);
+    for (const e of W.enemies) {
+      if (e.dead || e.dying > 0 || Math.abs(e.x - P.x) > 380 || Math.abs(e.y - P.y) > 300) continue;
+      if (e.seq[e.prog] === i) { e.prog++; if (e.prog >= e.seq.length) this.purify(e); }
+      else if (e.seq.length > 1) e.prog = e.seq[0] === i ? 1 : 0;
+    }
+    for (const s of W.steles) {
+      if (s.solved || !s.near) continue;
+      if (s.seq[s.progress] === i) {
+        s.progress++;
+        if (s.progress >= s.seq.length) { s.solved = true; const g = W.gates.find(q => q.id === s.gate); if (g) g.opening = true; SND.gate(); this.shake = 5; this.toast(tr(STR.gateOpen)); }
+      } else s.progress = s.seq[0] === i ? 1 : 0;
+    }
+    const now = this.t;
+    this.noteBuf = this.noteBuf.filter(n => now - n.t < 3.2);
+    this.noteBuf.push({ n: i, t: now }); if (this.noteBuf.length > 8) this.noteBuf.shift();
+    if (this.boss && this.boss.phase === 2) return;
+    for (const m of this.save.melodies) {
+      const seq = MELODIES[m].seq, b = this.noteBuf;
+      if (b.length < seq.length) continue;
+      const tail = b.slice(-seq.length);
+      if (tail.every((x, k) => x.n === seq[k]) && tail[tail.length - 1].t - tail[0].t < 3.2) { this.cast(m); this.noteBuf = []; break; }
+    }
+  }
+  purify(e) {
+    e.dying = .01; SND.purify(e.seq[e.seq.length - 1]);
+    this.fx.burst(e.x, e.y, this.world.bloom > .5, e.seq.length > 1 ? 26 : 16);
+    if (e.boss && this.boss) { this.boss.purified++; this.boss.shield = Math.max(0, 1 - this.boss.purified / 6); }
+  }
+  cast(kind) {
+    const W = this.world, P = this.player;
+    SND.cast(kind); this.banner = { kind, t: 0 };
+    if (kind === 'water') {
+      for (const w of W.waters) {
+        const d = P.x < w.x ? w.x - P.x : P.x > w.x + w.w ? P.x - w.x - w.w : 0;
+        if (d < 700) { w.isHigh = !w.isHigh; for (let k = 0; k < 4; k++) this.fx.ring(clamp(P.x, w.x, w.x + w.w) + (k - 1.5) * 120, w.y, 140, [80, 130, 150], 1.6, 3); }
+      }
+    } else if (kind === 'wind') {
+      if (!P.onGround && P.windUsed) { this.fx.windGust(P.x, P.y); }
+      else {
+        P.vy = -PHYS.WIND; P.lift = .5; P.windUsed = true; P.onGround = false; P.ground = null; P.y -= 2;
+        this.fx.windGust(P.x, P.y);
+      }
+      for (const f of W.fogs) if (!f.cleared && Math.abs(f.x + f.w / 2 - P.x) < 540) { f.cleared = true; this.fx.burst(f.x + f.w / 2, P.y - 40, W.bloom > .5, 20, [60, 56, 50]); }
+    } else if (kind === 'mountain') {
+      for (const p of W.pillars) if (Math.abs(p.x + p.w / 2 - P.x) < 460) p.raised = !p.raised;
+      this.shake = 8;
+    } else if (kind === 'moon') {
+      W.moonT = 9; this.fx.sparkles(P.x, P.y - 100, 400, 60);
+      for (const e of W.enemies) if (!e.dead && e.dying <= 0 && Math.hypot(e.x - P.x, e.y - P.y) < 560) this.purify(e);
+    }
+    if (this.boss) this.boss.onMelody(kind);
+  }
+  learn(kind) {
+    if (!this.save.melodies.includes(kind)) this.save.melodies.push(kind);
+    this.persist();
+    this.banner = { kind, t: 0, learned: true };
+    SND.success();
+    this.world.prerender(true); this.bloomTarget = 1;
+    SND.music.play(LEVELS[this.chapter].music, 1);
+    this.fx.sparkles(this.player.x, this.player.y - 120, 600, 90);
+  }
+
+  // ---------- teaching ----------
+  startTeach(npc, kind) { this.teach = { npc, kind, seq: MELODIES[kind].seq, phase: 'demo', k: 0, t: 1.0, i: 0, msg: 'listen' }; }
+  updateTeach(dt) {
+    const T = this.teach; T.t -= dt;
+    if (T.phase === 'demo' && T.t <= 0) {
+      if (T.k < T.seq.length) { SND.pluck(PLAYER_NOTES[T.seq[T.k]], { vel: .7, vib: .003 }); this.fx.glyph(T.npc.x + (T.k - 1.5) * 30, T.npc.y - 120, T.seq[T.k], [90, 60, 40]); T.k++; T.t = .72; }
+      else { T.phase = 'input'; T.i = 0; T.msg = 'yourTurn'; }
+    }
+    if (T.phase === 'retry' && T.t <= 0) { T.phase = 'demo'; T.k = 0; T.t = .3; T.msg = 'listen'; }
+  }
+  teachNote(i) {
+    const T = this.teach; if (T.phase !== 'input') return;
+    if (i === T.seq[T.i]) { T.i++; if (T.i >= T.seq.length) { this.teach = null; this.scriptBusy = false; } }
+    else { SND.fail(); T.phase = 'retry'; T.t = 1.1; T.msg = 'again'; T.i = 0; }
+  }
+
+  // ---------- script & dialog ----------
+  say(key, cb) { this.dialog = { lines: DIALOG[key], i: 0, ch: 0, cb }; }
+  updateDialog(dt, inp) {
+    const d = this.dialog, line = tr(d.lines[d.i]);
+    d.ch += dt * (LANG === 'zh' ? 34 : 70);
+    if (inp.pressed('confirm') || inp.pressed('jump') || inp.pressed('interact') || this.input.click) {
+      if (d.ch < line.length) d.ch = line.length;
+      else { d.i++; d.ch = 0; SND.ui(); if (d.i >= d.lines.length) { this.dialog = null; d.cb && d.cb(); } }
+    }
+  }
+  runScript() {
+    if (!this.script || this.scriptBusy || this.dialog || this.scriptWait > 0) return;
+    const a = this.script.shift();
+    if (!a) { this.script = null; return; }
+    if (a.say) { this.scriptBusy = true; this.say(a.say, () => { this.scriptBusy = false; }); }
+    else if (a.teach) { this.scriptBusy = true; this.startTeach(a.npc, a.teach); }
+    else if (a.learn) this.learn(a.learn);
+    else if (a.wait) this.scriptWait = a.wait;
+  }
+  toast(text) { this.toasts.push({ text, t: 0 }); }
+
+  // ---------- ending ----------
+  beginEnding() {
+    this.achieve('ACH_END');
+    this.save.finished = true; this.persist();
+    this.fadeTarget = 1; SND.music.stop();
+    setTimeout(() => {
+      this.state = 'cutscene'; this.fade = 1; this.fadeTarget = 0;
+      SND.music.play('ending', 1); SND.setAmbience('spring');
+      this.cut = makeEpilogue(this, () => { this.state = 'credits'; this.credT = 0; this.credArt = this.credArt || paintScene({ colored: true, pavilion: [900, 600, .9], figures: [{ dx: -34, qin: true }, { dx: 30 }], seed: 21 }); });
+    }, 1800);
+  }
+  updateCredits(dt, inp) {
+    this.credT += dt;
+    if (this.credT > 34 || (this.credT > 3 && inp.pressed('confirm')) || (inp.down('pause') && this.credT > 1)) { this.save.chapter = 4; this.save.cp = 0; this.persist(); this.toTitle(); }
+  }
+
+  // ---------- camera ----------
+  snapCam() { const P = this.player, W = this.world; this.cam.x = clamp(P.x - VW / 2, 0, W.w - VW); this.cam.y = clamp(P.y - VH * .62, 0, W.h - VH); }
+  updateCam(dt) {
+    const P = this.player, W = this.world, c = this.cam;
+    let tx = P.x - VW / 2 + P.facing * 70, ty = P.y - VH * .62;
+    let x0 = 0, x1 = W.w - VW;
+    if (this.boss) { x0 = W.arena.x0; x1 = W.arena.x1 - VW; }
+    tx = clamp(tx, x0, x1); ty = clamp(ty, 0, W.h - VH);
+    c.x += (tx - c.x) * Math.min(1, dt * 4); c.y += (ty - c.y) * Math.min(1, dt * 3.2);
+    this.shake = Math.max(0, this.shake - dt * 20);
+  }
+
+  // ---------- menus ----------
+  openMenu(type) { this.menuStack.push({ type, idx: 0, tab: 0, sel: 0 }); SND.ui(); }
+  closeMenu() { this.menuStack.pop(); SND.ui(); }
+  menuItems(m) {
+    const s = this.save.settings;
+    if (m.type === 'pause') return [['resume', () => this.closeMenu()], ['codex', () => this.openMenu('codex')], ['settings', () => this.openMenu('settings')], ['toTitle', () => { this.menuStack = []; this.toTitle(); }]];
+    if (m.type === 'confirm') return [['yes', () => { this.menuStack = []; this.newGame(); }], ['no', () => this.closeMenu()]];
+    if (m.type === 'settings') return [
+      ['music', null, d => { s.music = clamp(Math.round((s.music + d * .1) * 10) / 10, 0, 1); SND.setVolumes(s.music, s.sfx); }],
+      ['sfx', null, d => { s.sfx = clamp(Math.round((s.sfx + d * .1) * 10) / 10, 0, 1); SND.setVolumes(s.music, s.sfx); SND.playNote(2); }],
+      ['fullscreen', () => this.setFullscreen(!s.full), () => this.setFullscreen(!s.full)],
+      ['language', () => this.setLang(LANG === 'zh' ? 'en' : 'zh'), () => this.setLang(LANG === 'zh' ? 'en' : 'zh')],
+      ['back', () => { this.persist(); this.closeMenu(); }]];
+    return [];
+  }
+  setFullscreen(v) {
+    this.save.settings.full = v; this.persist();
+    if (NATIVE) NATIVE.setFullscreen(v);
+    else if (v && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => { });
+    else if (!v && document.fullscreenElement) document.exitFullscreen?.();
+  }
+  updateMenu(inp) {
+    const m = this.menuStack[this.menuStack.length - 1];
+    if (m.type === 'codex') return this.updateCodex(m, inp);
+    const it = this.menuItems(m);
+    if (inp.pressed('down')) { m.idx = (m.idx + 1) % it.length; SND.ui(); }
+    if (inp.pressed('up')) { m.idx = (m.idx + it.length - 1) % it.length; SND.ui(); }
+    const cur = it[m.idx];
+    if (cur[2] && inp.pressed('left')) cur[2](-1);
+    if (cur[2] && inp.pressed('right')) cur[2](1);
+    if (inp.pressed('confirm') && cur[1]) { SND.uiOk(); cur[1](); }
+    else if (inp.pressed('back') || (m.type === 'pause' && inp.pressed('pause') && !inp.pressed('back'))) { this.persist(); this.closeMenu(); }
+  }
+  updateCodex(m, inp) {
+    if (inp.pressed('back') || inp.pressed('codex')) { this.closeMenu(); return; }
+    if (inp.pressed('left')) { m.tab = (m.tab + 2) % 3; m.sel = 0; SND.ui(); }
+    if (inp.pressed('right')) { m.tab = (m.tab + 1) % 3; m.sel = 0; SND.ui(); }
+    const n = [4, PAGES.length, 5][m.tab];
+    if (m.tab === 1) {
+      if (inp.pressed('down')) m.sel = Math.min(n - 1, m.sel + 3); if (inp.pressed('up')) m.sel = Math.max(0, m.sel - 3);
+      if (inp.pressed('interact') || inp.pressed('jump')) { }
+    } else { if (inp.pressed('down')) { m.sel = (m.sel + 1) % n; SND.ui(); } if (inp.pressed('up')) { m.sel = (m.sel + n - 1) % n; SND.ui(); } }
+    if (m.tab === 1 && (inp.pressed('right') || inp.pressed('left'))) { }
+    if (m.tab === 2 && inp.pressed('confirm')) {
+      const avail = m.sel <= Math.min(4, this.save.chapter) && (this.save.done.includes(m.sel) || m.sel <= this.save.chapter);
+      if (avail) { SND.uiOk(); this.menuStack = []; this.showCard(m.sel, 0); }
+    }
+  }
+
+  // ---------- render ----------
+  render() {
+    const ctx = this.ctx, s = this.scale * this.dpr;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#0c0b0a'; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
+    ctx.setTransform(s, 0, 0, s, this.ox * this.dpr, this.oy * this.dpr);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, VW, VH); ctx.clip();
+    ctx.imageSmoothingQuality = 'high';
+    switch (this.state) {
+      case 'boot': this.drawBoot(ctx); break;
+      case 'title': this.drawTitle(ctx); break;
+      case 'cutscene': this.cut.draw(ctx); break;
+      case 'card': this.drawCard(ctx); break;
+      case 'play': this.drawPlay(ctx); break;
+      case 'credits': this.drawCredits(ctx); break;
+    }
+    if (this.fade > 0.001) { ctx.fillStyle = `rgba(238,230,212,${this.fade})`; ctx.fillRect(0, 0, VW, VH); }
+    if (this.menuStack.length) this.drawMenu(ctx, this.menuStack[this.menuStack.length - 1]);
+    this.drawToasts(ctx);
+    ctx.restore();
+  }
+  drawBoot(ctx) {
+    ctx.drawImage(this.paper, 0, 0, VW, VH);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (!this.fontsReady) { ctx.fillStyle = ink(.6); ctx.font = '24px serif'; ctx.fillText('……', VW / 2, VH / 2); return; }
+    ctx.fillStyle = ink(.9); ctx.font = '120px XWBrush'; ctx.fillText('弦外', VW / 2, VH / 2 - 60);
+    drawSeal(ctx, VW / 2 + 150, VH / 2 - 100, 46, '知音');
+    ctx.font = '22px XWBody'; ctx.fillStyle = ink(.55 + .3 * Math.sin(this.t * 2.5));
+    ctx.fillText(tr(STR.anyKey), VW / 2, VH / 2 + 80);
+    ctx.drawImage(this.vignette, 0, 0, VW, VH);
+  }
+  drawTitle(ctx) {
+    const t = this.t;
+    ctx.save(); const z = 1.03 + Math.sin(t * .05) * .02; ctx.translate(VW / 2, VH / 2); ctx.scale(z, z); ctx.translate(-VW / 2 + Math.sin(t * .07) * 12, -VH / 2);
+    ctx.drawImage(this.titleArt, 0, 0, VW, VH); ctx.restore();
+    for (let i = 0; i < 3; i++) { const off = ((t * (8 + i * 5)) % 1600); ctx.globalAlpha = .65; ctx.drawImage(this.mist, -off, 300 + i * 70); ctx.drawImage(this.mist, 1600 - off, 300 + i * 70); }
+    ctx.globalAlpha = 1;
+    this.fx.drawAmbient(ctx);
+    ctx.drawImage(this.vignette, 0, 0, VW, VH);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = ink(.92); ctx.font = '150px XWBrush'; ctx.fillText('弦外', 380, 230);
+    drawSeal(ctx, 545, 168, 50, '知音');
+    ctx.font = '20px XWBody'; ctx.fillStyle = ink(.6);
+    ctx.fillText('B E Y O N D   T H E   S T R I N G S', 380, 335);
+    const it = this.titleItems();
+    it.forEach(([k], i) => {
+      const y = 430 + i * 52, sel = i === this.titleIdx;
+      if (sel) { brush(ctx, [[300, y + 4], [380, y + 1], [460, y + 5]], 26, 'rgba(188,56,42,.18)', .1, .3, .3); }
+      ctx.font = sel ? '30px XWBody' : '26px XWBody'; ctx.fillStyle = sel ? ink(.95) : ink(.55);
+      ctx.fillText(tr(STR[k]), 380, y);
+      if (sel) { blob(ctx, 300 - Math.sin(t * 4) * 3, y, 4, 4, rgba(PAL.vermil, .9)); }
+    });
+    ctx.font = '14px XWBody'; ctx.fillStyle = ink(.4); ctx.textAlign = 'right';
+    ctx.fillText('v1.0', VW - 24, VH - 20);
+  }
+  drawCard(ctx) {
+    const c = this.card, ch = CHAPTERS[c.ch];
+    ctx.drawImage(this.paper, 0, 0, VW, VH);
+    const a = clamp(c.t / 1, 0, 1) * (c.loaded ? clamp((5.2 - c.t) / .8, 0, 1) : 1);
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '26px XWBody'; ctx.fillStyle = ink(.6); ctx.fillText(tr(ch.num), VW / 2, 220);
+    ctx.font = LANG === 'zh' ? '110px XWBrush' : '78px XWBrush'; ctx.fillStyle = ink(.92); ctx.fillText(tr(ch.name), VW / 2, 330);
+    brush(ctx, [[VW / 2 - 160, 420], [VW / 2, 414], [VW / 2 + 160, 421]], 3, ink(.5));
+    ctx.font = '26px XWBody'; ctx.fillStyle = ink(.7); ctx.fillText(tr(ch.verse), VW / 2, 470);
+    drawSeal(ctx, VW / 2 + (LANG === 'zh' ? 230 : 300), 300, 44, ['春', '夏', '秋', '冬', '亭'][c.ch]);
+    ctx.globalAlpha = 1;
+    if (c.t > 1 && !c.loaded) { ctx.font = '18px XWBody'; ctx.fillStyle = ink(.45); ctx.fillText(tr(STR.loading), VW / 2, 620); }
+    ctx.drawImage(this.vignette, 0, 0, VW, VH);
+  }
+  drawCredits(ctx) {
+    ctx.drawImage(this.credArt, 0, 0, VW, VH);
+    ctx.fillStyle = 'rgba(238,230,212,.55)'; ctx.fillRect(0, 0, VW, VH);
+    ctx.drawImage(this.vignette, 0, 0, VW, VH);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const y0 = VH + 40 - this.credT * 38;
+    CREDITS.forEach(([a, b], i) => {
+      const y = y0 + i * 90;
+      if (i === 0) { ctx.font = '96px XWBrush'; ctx.fillStyle = ink(.92); ctx.fillText(tr(a), VW / 2, y); ctx.font = '22px XWBody'; ctx.fillStyle = ink(.6); ctx.fillText(b, VW / 2, y + 66); return; }
+      ctx.font = '22px XWBody'; ctx.fillStyle = ink(.55); ctx.fillText(tr(a), VW / 2, y);
+      ctx.font = '26px XWBody'; ctx.fillStyle = ink(.85); ctx.fillText(tr(b), VW / 2, y + 34);
+    });
+    const endY = y0 + CREDITS.length * 90 + 120;
+    ctx.font = '120px XWBrush'; ctx.fillStyle = ink(.9); ctx.fillText(tr(STR.end), VW / 2, Math.max(VH / 2, endY));
+    drawSeal(ctx, VW / 2 + 110, Math.max(VH / 2, endY) - 40, 40, '弦外');
+  }
+
+  drawPlay(ctx) {
+    const W = this.world, T = W.T, P = this.player, t = this.t;
+    const sx = (Math.random() - .5) * this.shake, sy = (Math.random() - .5) * this.shake;
+    const cam = { x: this.cam.x + sx, y: this.cam.y + sy };
+    const bloom = W.bloom, gI = W.gfxInk, gC = W.gfxColor;
+    // sky
+    ctx.drawImage(this.paper, 0, 0, VW, VH);
+    if (T.night) {
+      const lift = W.theme === 'winter' && this.save.melodies.includes('moon') ? .55 : 1;
+      const g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, rgba(T.sky[0], T.sky[1] * lift * (1 - bloom * .5))); g.addColorStop(.75, rgba(T.sky[0], T.sky[1] * .45 * lift * (1 - bloom * .5))); g.addColorStop(1, rgba(T.sky[0], .1));
+      ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+      const m = T.moon, mx = VW * m.x - cam.x * .03, my = VH * m.y;
+      const mg = ctx.createRadialGradient(mx, my, 0, mx, my, m.r * 4); mg.addColorStop(0, 'rgba(240,244,255,.35)'); mg.addColorStop(1, 'rgba(240,244,255,0)'); ctx.fillStyle = mg; ctx.fillRect(mx - m.r * 4, my - m.r * 4, m.r * 8, m.r * 8);
+      blob(ctx, mx, my, m.r, m.r, 'rgba(244,244,236,.95)');
+    } else {
+      const g = ctx.createLinearGradient(0, 0, 0, VH * .75); g.addColorStop(0, rgba(T.sky[0], T.sky[1] * (.4 + bloom * .6))); g.addColorStop(1, rgba(T.sky[0], 0));
+      ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+      const s = T.sun, sxp = VW * s.x - cam.x * .02, syp = VH * s.y;
+      blob(ctx, sxp, syp, s.r, s.r, `rgba(${lerp(70, 188, bloom)},${lerp(66, 56, bloom)},${lerp(62, 42, bloom)},${lerp(.16, s.a, bloom)})`);
+    }
+    const layerDraw = (g, i, a) => {
+      if (!g || a <= 0) return;
+      const L = g.layers[i], p = L.p, c = L.c;
+      const dy = -(cam.y - 150) * p * .5;
+      ctx.globalAlpha = a;
+      ctx.drawImage(c, cam.x * p * RS, 0, VW * RS, c.height, 0, dy, VW, c.height / RS);
+      ctx.globalAlpha = 1;
+    };
+    for (let i = 0; i < 3; i++) {
+      if (bloom < 1) layerDraw(gI, i, 1);
+      if (bloom > 0) layerDraw(gC, i, bloom);
+      if (i === 1) for (let k = 0; k < 2; k++) { const off = ((cam.x * .4 + t * (6 + k * 4)) % 1600 + 1600) % 1600; ctx.globalAlpha = T.night ? .25 : .6; ctx.drawImage(this.mist, -off, 300 + k * 60 - (cam.y - 150) * .2); ctx.drawImage(this.mist, 1600 - off, 300 + k * 60 - (cam.y - 150) * .2); ctx.globalAlpha = 1; }
+    }
+    // world
+    ctx.save(); ctx.translate(-cam.x, -cam.y);
+    const wDraw = (g, a) => { if (!g || a <= 0) return; ctx.globalAlpha = a; ctx.drawImage(g.world, cam.x * RS, cam.y * RS, VW * RS, VH * RS, cam.x, cam.y, VW, VH); ctx.globalAlpha = 1; };
+    if (bloom < 1) wDraw(gI, 1);
+    if (bloom > 0) wDraw(gC, bloom);
+    const col = bloom > .5, snow = !!T.snow, x0 = cam.x - 100, x1 = cam.x + VW + 100;
+    const vis = o => o.x + (o.w || 0) > x0 - 200 && o.x < x1 + 200;
+    if (W.exit) { const g = ctx.createRadialGradient(W.exit.x, W.exit.y - 98, 0, W.exit.x, W.exit.y - 98, 110); g.addColorStop(0, `rgba(255,236,190,${.35 + Math.sin(t * 2) * .1})`); g.addColorStop(1, 'rgba(255,236,190,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(W.exit.x, W.exit.y - 98, 92, 0, TAU); ctx.fill(); }
+    W.hidden.forEach(h => vis(h) && drawHidden(ctx, h, t));
+    W.pillars.forEach(p => vis(p) && drawPillar(ctx, p, col, snow));
+    W.gates.forEach(g => vis(g) && drawGate(ctx, g, col, snow));
+    W.cps.forEach(c => vis(c) && drawLantern(ctx, c, t, col));
+    W.signs.forEach(s => vis(s) && this.drawSign(ctx, s));
+    W.steles.forEach(s => vis(s) && drawStele(ctx, s, t, W.revealed(), s.near));
+    W.npcs.forEach(n => vis(n) && drawNPC(ctx, n, t, col, this.nearNpc === n));
+    W.scrolls.forEach(s => vis(s) && drawScrollItem(ctx, s, t));
+    if (this.nearNpc) this.drawPrompt(ctx, this.nearNpc.x, this.nearNpc.y - 150, STR.talk);
+    if (this.teach) this.drawTeach(ctx);
+    W.enemies.forEach(e => !e.dead && vis(e) && drawWisp(ctx, e, t));
+    if (this.boss) this.boss.draw(ctx, t);
+    drawPlayer(ctx, P, t);
+    W.waters.forEach(w => vis(w) && drawWater(ctx, w, t, col, x0, x1, W.theme));
+    W.lotus.forEach(l => vis(l) && drawLotus(ctx, l.cx, l.y + 3, l.w, t, col, W.theme === 'winter', l.flower));
+    W.fogs.forEach(f => vis(f) && drawFog(ctx, f, t));
+    this.fx.draw(ctx); this.fx.drawAmbient(ctx);
+    ctx.restore();
+    // front parallax
+    if (W.front) { const f = W.front, c = f.c, k = RS * .5; ctx.drawImage(c, cam.x * f.p * k, Math.max(0, cam.y * k), VW * k, VH * k, 0, 0, VW, VH); }
+    // night
+    if (T.night) this.drawDark(ctx, cam);
+    if (W.moonT > 0) { ctx.fillStyle = `rgba(220,230,255,${.08 * Math.min(1, W.moonT)})`; ctx.fillRect(0, 0, VW, VH); }
+    ctx.drawImage(this.vignette, 0, 0, VW, VH);
+    this.drawHUD(ctx);
+  }
+  drawDark(ctx, cam) {
+    const W = this.world, P = this.player, d = this.dark.getContext('2d');
+    let a = W.theme === 'winter' ? (this.save.melodies.includes('moon') ? .32 : .6) : .45;
+    a *= 1 - W.bloom * .8;
+    if (W.moonT > 0) a *= .45;
+    d.globalCompositeOperation = 'source-over'; d.clearRect(0, 0, VW, VH);
+    d.fillStyle = `rgba(6,10,24,${a})`; d.fillRect(0, 0, VW, VH);
+    d.globalCompositeOperation = 'destination-out';
+    const hole = (x, y, R) => { const g = d.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = g; d.fillRect(x - R, y - R, R * 2, R * 2); };
+    hole(P.x - cam.x, P.y - 30 - cam.y, 280);
+    W.cps.forEach(c => c.lit && hole(c.x - cam.x, c.y - 44 - cam.y, 190));
+    if (W.exit) hole(W.exit.x - cam.x, W.exit.y - 100 - cam.y, 200);
+    W.npcs.forEach(n => hole(n.x - cam.x, n.y - 50 - cam.y, 200));
+    ctx.drawImage(this.dark, 0, 0);
+  }
+  drawSign(ctx, s) {
+    ctx.fillStyle = 'rgba(120,114,104,.95)'; ctx.strokeStyle = ink(.85); ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(s.x - 14, s.y); ctx.lineTo(s.x - 12, s.y - 40); ctx.quadraticCurveTo(s.x, s.y - 50, s.x + 12, s.y - 40); ctx.lineTo(s.x + 14, s.y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = ink(.5); ctx.beginPath(); ctx.moveTo(s.x - 5, s.y - 34); ctx.lineTo(s.x + 5, s.y - 34); ctx.moveTo(s.x - 5, s.y - 24); ctx.lineTo(s.x + 5, s.y - 24); ctx.stroke();
+    if (s.a <= 0) return;
+    ctx.save(); ctx.globalAlpha = s.a;
+    ctx.font = LANG === 'zh' ? '20px XWBody' : '18px XWBody'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const lines = tr(SIGNS[s.key]).split('\n'); const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 40, h = lines.length * 28 + 22;
+    const by = s.y - 90 - h / 2;
+    ctx.fillStyle = 'rgba(244,238,224,.9)'; ctx.fillRect(s.x - w / 2, by - h / 2, w, h);
+    ctx.strokeStyle = ink(.55); ctx.lineWidth = 1.2; ctx.strokeRect(s.x - w / 2, by - h / 2, w, h);
+    ctx.fillStyle = ink(.88);
+    lines.forEach((l, i) => ctx.fillText(l, s.x, by - (lines.length - 1) * 14 + i * 28));
+    ctx.restore();
+  }
+  drawPrompt(ctx, x, y, label) {
+    const key = this.input.device === 'pad' ? 'RT' : 'E';
+    ctx.font = '18px XWBody'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(tr(label)).width + 52;
+    ctx.fillStyle = 'rgba(244,238,224,.92)'; ctx.fillRect(x - w / 2, y - 16, w, 32); ctx.strokeStyle = ink(.6); ctx.strokeRect(x - w / 2, y - 16, w, 32);
+    ctx.fillStyle = rgba(PAL.vermil, 1); ctx.fillRect(x - w / 2 + 8, y - 11, 24, 22);
+    ctx.fillStyle = '#fff'; ctx.font = '15px XWBody'; ctx.fillText(key, x - w / 2 + 20, y + 1);
+    ctx.fillStyle = ink(.9); ctx.font = '18px XWBody'; ctx.fillText(tr(label), x + 14, y + 1);
+  }
+  drawTeach(ctx) {
+    const T = this.teach, n = T.npc, x = n.x, y = n.y - 190;
+    ctx.fillStyle = 'rgba(244,238,224,.9)'; ctx.fillRect(x - 110, y - 48, 220, 96); ctx.strokeStyle = ink(.6); ctx.lineWidth = 1.2; ctx.strokeRect(x - 110, y - 48, 220, 96);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '20px XWBody';
+    ctx.fillStyle = T.msg === 'again' ? rgba(PAL.vermil, 1) : ink(.85);
+    ctx.fillText(tr(STR[T.msg]), x, y - 24);
+    ctx.font = BF(18); ctx.fillStyle = ink(.6); ctx.fillText('《' + tr(MELODIES[T.kind].name) + '》', x, y + 34);
+    T.seq.forEach((nn, i) => {
+      const bx = x + (i - 1.5) * 40, by = y + 6;
+      const shown = T.phase === 'input' || T.phase === 'retry' || i < T.k;
+      if (shown) noteBadge(ctx, bx, by, nn, T.phase === 'input' && i < T.i, 1.1);
+      else { ctx.strokeStyle = ink(.4); ctx.beginPath(); ctx.arc(bx, by, 13, 0, TAU); ctx.stroke(); }
+    });
+  }
+
+  drawHUD(ctx) {
+    const P = this.player, W = this.world;
+    if (W.T.night) {
+      for (const [hx, hy, R] of [[70, 70, 110], [VW - 120, 90, 160]]) { const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, R); g.addColorStop(0, 'rgba(238,230,212,.6)'); g.addColorStop(1, 'rgba(238,230,212,0)'); ctx.fillStyle = g; ctx.fillRect(hx - R, hy - R, R * 2, R * 2); }
+    }
+    // heartstrings
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = BF(18); ctx.fillStyle = ink(.75); ctx.fillText(tr(STR.heart), 34, 38);
+    for (let i = 0; i < 5; i++) {
+      const x = 40 + i * 16, ok = i < P.hp;
+      brush(ctx, [[x, 56], [x + 1, 74], [x, 92]], ok ? 4 : 2, ok ? rgba(PAL.vermil, .9) : ink(.2), .2, .2, .3);
+    }
+    const chPages = W.def.scrolls.map(s => s.idx), got = chPages.filter(i => this.save.scrolls.includes(i)).length;
+    if (chPages.length) { ctx.font = '16px XWBody'; ctx.fillStyle = ink(.6); ctx.fillText(`${tr(STR.pages)} ${got}/${chPages.length}`, 34, 116); }
+    // melodies
+    ctx.textAlign = 'right';
+    MELODY_ORDER.filter(m => this.save.melodies.includes(m)).forEach((m, i) => {
+      const y = 38 + i * 34, hl = this.banner && this.banner.kind === m ? 1 - this.banner.t / 2.4 : 0;
+      ctx.font = BF(20); ctx.fillStyle = hl > 0 ? rgba(PAL.vermil, .6 + hl * .4) : ink(.8);
+      ctx.fillText(tr(MELODIES[m].name), VW - 140, y);
+      MELODIES[m].seq.forEach((n, k) => { ctx.font = '17px XWBrush'; ctx.fillStyle = ink(.65); ctx.fillText(NOTE_GLYPH[n], VW - 108 + k * 22 + 11, y + 1); });
+    });
+    // qin note bar
+    if (!this.dialog) {
+      const bx = VW / 2 - 210, by = VH - 58, bw = 420, bh = 44;
+      ctx.fillStyle = 'rgba(78,50,32,.82)'; ctx.beginPath(); ctx.moveTo(bx + 14, by); ctx.lineTo(bx + bw - 30, by); ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + bh / 2); ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - 30, by + bh); ctx.lineTo(bx + 14, by + bh); ctx.quadraticCurveTo(bx, by + bh / 2, bx + 14, by); ctx.fill();
+      ctx.strokeStyle = 'rgba(240,220,180,.35)'; ctx.lineWidth = 1;
+      for (let k = 0; k < 5; k++) { const yy = by + 9 + k * 6.5 + Math.sin(this.t * 60) * this.noteFlash[k] * 1.5; ctx.beginPath(); ctx.moveTo(bx + 10, yy); ctx.lineTo(bx + bw - 6, yy); ctx.stroke(); }
+      const keysKb = ['1', '2', '3', '4', '5'], keysPad = ['LB', 'X', 'Y', 'B', 'RB'];
+      for (let i = 0; i < 5; i++) {
+        const cx = bx + 52 + i * 79, f = this.noteFlash[i];
+        ctx.fillStyle = `rgba(244,238,224,${.85 + f * .15})`; ctx.beginPath(); ctx.arc(cx, by + bh / 2 - 2, 18 + f * 4, 0, TAU); ctx.fill();
+        if (f > 0) { ctx.strokeStyle = rgba(PAL.vermil, f); ctx.lineWidth = 2; ctx.stroke(); }
+        ctx.textAlign = 'center'; ctx.font = '22px XWBrush'; ctx.fillStyle = f > .3 ? rgba(PAL.vermil, 1) : ink(.92); ctx.fillText(NOTE_GLYPH[i], cx, by + bh / 2 - 1);
+        ctx.font = '12px XWBody'; ctx.fillStyle = 'rgba(244,238,224,.85)'; ctx.fillText((this.input.device === 'pad' ? keysPad : keysKb)[i], cx + 25, by + bh - 6);
+      }
+      // recent notes
+      const now = this.t;
+      this.noteBuf.forEach((n, k) => { const a = clamp(1 - (now - n.t) / 3.2, 0, 1); if (a <= 0) return; ctx.font = '20px XWBrush'; ctx.fillStyle = ink(.75 * a); ctx.textAlign = 'center'; ctx.fillText(NOTE_GLYPH[n.n], VW / 2 + (k - (this.noteBuf.length - 1) / 2) * 26, by - 18); });
+    }
+    if (this.banner) this.drawBanner(ctx);
+    if (this.dialog) this.drawDialog(ctx);
+    if (this.pageView) this.drawPage(ctx);
+  }
+  drawBanner(ctx) {
+    const b = this.banner, m = MELODIES[b.kind], t = b.t, dur = 2.4;
+    const a = clamp(t / .3, 0, 1) * clamp((dur - t) / .6, 0, 1);
+    ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const y = 150;
+    brush(ctx, [[VW / 2 - 170, y + 8], [VW / 2, y], [VW / 2 + 170, y + 10]], 70, rgba(m.color, .22), .15, .3, .2);
+    ctx.font = BF(72); ctx.fillStyle = ink(.92);
+    ctx.fillText(tr(m.name), VW / 2, y);
+    if (b.learned) { ctx.font = '22px XWBody'; ctx.fillStyle = ink(.7); ctx.fillText(tr(STR.learned) + ' · ' + tr(m.desc), VW / 2, y + 62); }
+    drawSeal(ctx, VW / 2 + (LANG === 'zh' ? 100 : 190), y - 24, 30, '曲');
+    ctx.restore();
+  }
+  drawDialog(ctx) {
+    const d = this.dialog, line = d.lines[d.i], txt = tr(line), sp = tr(SPEAKER[line.s]);
+    const x = 140, y = VH - 190, w = VW - 280, h = 150;
+    ctx.fillStyle = 'rgba(244,238,224,.95)'; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = ink(.75); ctx.lineWidth = 2; ctx.strokeRect(x + 6, y + 6, w - 12, h - 12);
+    ctx.lineWidth = 1; ctx.strokeRect(x, y, w, h);
+    if (sp) {
+      ctx.fillStyle = rgba(PAL.vermil, .95); ctx.font = BF(22); const sw = ctx.measureText(sp).width + 30;
+      ctx.fillRect(x + 30, y - 18, sw, 36); ctx.fillStyle = '#fbf6ec'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(sp, x + 30 + sw / 2, y);
+    }
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = ink(.92);
+    ctx.font = LANG === 'zh' ? '26px XWBody' : '22px XWBody';
+    const shown = txt.slice(0, Math.floor(d.ch));
+    const lines = []; let cur = '';
+    const parts = LANG === 'zh' ? [...shown] : shown.split(/(\s+)/);
+    for (const p of parts) { if (ctx.measureText(cur + p).width > w - 80 && cur) { lines.push(cur); cur = p.trimStart(); } else cur += p; }
+    lines.push(cur);
+    lines.forEach((l, i) => ctx.fillText(l, x + 40, y + 34 + i * (LANG === 'zh' ? 38 : 32)));
+    if (d.ch >= txt.length) { blob(ctx, x + w - 40, y + h - 30 + Math.sin(this.t * 5) * 3, 5, 5, rgba(PAL.vermil, .9)); }
+  }
+  drawPage(ctx) {
+    const pv = this.pageView, a = clamp(pv.t / .4, 0, 1);
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.fillStyle = 'rgba(20,18,16,.45)'; ctx.fillRect(0, 0, VW, VH);
+    const w = 620, h = 400, x = (VW - w) / 2, y = (VH - h) / 2;
+    ctx.fillStyle = 'rgba(244,236,216,1)'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = 'rgba(110,70,40,1)'; ctx.fillRect(x - 14, y - 6, 14, h + 12); ctx.fillRect(x + w, y - 6, 14, h + 12);
+    ctx.strokeStyle = ink(.6); ctx.strokeRect(x + 16, y + 16, w - 32, h - 32);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '22px XWBody'; ctx.fillStyle = ink(.55); ctx.fillText(tr(STR.foundPage), VW / 2, y + 50);
+    ctx.font = BF(40); ctx.fillStyle = ink(.9); ctx.fillText(tr(STR.tabPage) + ' · ' + (pv.idx + 1), VW / 2, y + 100);
+    ctx.font = LANG === 'zh' ? '24px XWBody' : '20px XWBody'; ctx.fillStyle = ink(.85);
+    wrapText(ctx, tr(PAGES[pv.idx]), VW / 2, y + 230, w - 110, LANG === 'zh' ? 40 : 30);
+    drawSeal(ctx, x + w - 60, y + h - 60, 34, '残');
+    ctx.restore();
+  }
+  drawToasts(ctx) {
+    this.toasts.forEach((t, i) => {
+      const a = clamp(t.t / .3, 0, 1) * clamp((4 - t.t) / .5, 0, 1);
+      ctx.save(); ctx.globalAlpha = a; ctx.font = '20px XWBody'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const w = ctx.measureText(t.text).width + 70, x = VW / 2, y = 60 + i * 50;
+      ctx.fillStyle = 'rgba(244,238,224,.95)'; ctx.fillRect(x - w / 2, y - 20, w, 40); ctx.strokeStyle = ink(.6); ctx.strokeRect(x - w / 2, y - 20, w, 40);
+      drawSeal(ctx, x - w / 2 + 22, y, 24, '印'); ctx.fillStyle = ink(.9); ctx.fillText(t.text, x + 12, y + 1);
+      ctx.restore();
+    });
+  }
+  drawMenu(ctx, m) {
+    ctx.fillStyle = 'rgba(20,18,16,.5)'; ctx.fillRect(0, 0, VW, VH);
+    if (m.type === 'codex') return this.drawCodex(ctx, m);
+    const it = this.menuItems(m), s = this.save.settings;
+    const w = m.type === 'settings' ? 560 : 420, h = 90 + it.length * 60 + (m.type === 'confirm' ? 50 : 0), x = (VW - w) / 2, y = (VH - h) / 2;
+    ctx.drawImage(this.paper, 0, 0, w, h, x, y, w, h);
+    ctx.strokeStyle = ink(.8); ctx.lineWidth = 2; ctx.strokeRect(x + 8, y + 8, w - 16, h - 16);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const title = { pause: STR.resume, settings: STR.settings, confirm: STR.newGame }[m.type];
+    ctx.font = BF(34); ctx.fillStyle = ink(.9); ctx.fillText(m.type === 'pause' ? '暂 · 歇' : tr(title), VW / 2, y + 48);
+    let yy = y + 100;
+    if (m.type === 'confirm') { ctx.font = '22px XWBody'; ctx.fillStyle = ink(.7); ctx.fillText(tr(STR.confirmNew), VW / 2, yy); yy += 50; }
+    it.forEach(([k], i) => {
+      const sel = i === m.idx, cy = yy + i * 60;
+      if (sel) brush(ctx, [[VW / 2 - w * .35, cy + 4], [VW / 2, cy], [VW / 2 + w * .35, cy + 5]], 34, 'rgba(188,56,42,.16)', .1, .3, .3);
+      ctx.font = sel ? '27px XWBody' : '24px XWBody'; ctx.fillStyle = sel ? ink(.95) : ink(.6);
+      let label = tr(STR[k]);
+      if (m.type === 'settings') {
+        if (k === 'music' || k === 'sfx') { const v = s[k]; label += '   ' + '◀ ' + '▮'.repeat(Math.round(v * 10)) + '▯'.repeat(10 - Math.round(v * 10)) + ' ▶'; }
+        if (k === 'fullscreen') label += '   ' + tr(s.full ? STR.on : STR.off);
+        if (k === 'language') label += '   ' + (LANG === 'zh' ? '中文' : 'English');
+      }
+      ctx.fillText(label, VW / 2, cy);
+    });
+  }
+  drawCodex(ctx, m) {
+    const x = 120, y = 70, w = VW - 240, h = VH - 140;
+    ctx.drawImage(this.paper, 0, 0, w, h, x, y, w, h);
+    ctx.fillStyle = 'rgba(110,70,40,1)'; ctx.fillRect(x - 16, y - 8, 16, h + 16); ctx.fillRect(x + w, y - 8, 16, h + 16);
+    ctx.strokeStyle = ink(.7); ctx.lineWidth = 1.5; ctx.strokeRect(x + 14, y + 14, w - 28, h - 28);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ['tabMel', 'tabPage', 'tabCh'].forEach((k, i) => {
+      const tx = VW / 2 + (i - 1) * 200, sel = m.tab === i;
+      ctx.font = sel ? BF(32) : BF(26); ctx.fillStyle = sel ? ink(.92) : ink(.45); ctx.fillText(tr(STR[k]), tx, y + 54);
+      if (sel) brush(ctx, [[tx - 50, y + 78], [tx, y + 75], [tx + 50, y + 79]], 4, rgba(PAL.vermil, .8));
+    });
+    ctx.font = '15px XWBody'; ctx.fillStyle = ink(.4); ctx.fillText('◀ ▶', VW / 2 + 330, y + 54);
+    const top = y + 120;
+    if (m.tab === 0) {
+      MELODY_ORDER.forEach((k, i) => {
+        const M = MELODIES[k], known = this.save.melodies.includes(k), cy = top + i * 100, sel = m.sel === i;
+        if (sel) ctx.fillStyle = 'rgba(188,56,42,.08)', ctx.fillRect(x + 40, cy - 40, w - 80, 86);
+        ctx.textAlign = 'left';
+        ctx.font = BF(40); ctx.fillStyle = known ? ink(.92) : ink(.3); ctx.fillText(known ? tr(M.name) : tr(STR.unknown), x + 80, cy);
+        if (known) {
+          M.seq.forEach((n, j) => { noteBadge(ctx, x + 380 + j * 44, cy, n, false, 1.3); ctx.font = '13px XWBody'; ctx.fillStyle = ink(.5); ctx.textAlign = 'center'; ctx.fillText(String(n + 1), x + 380 + j * 44, cy + 28); });
+          ctx.textAlign = 'left'; ctx.font = '20px XWBody'; ctx.fillStyle = ink(.7); ctx.fillText(tr(M.desc), x + 590, cy);
+        } else { ctx.font = '20px XWBody'; ctx.fillStyle = ink(.4); ctx.fillText(tr(STR.notLearned), x + 380, cy); }
+      });
+    } else if (m.tab === 1) {
+      const cols = 3;
+      PAGES.forEach((p, i) => {
+        const cx = x + 110 + (i % cols) * 150, cy = top + Math.floor(i / cols) * 92 - 10, got = this.save.scrolls.includes(i), sel = m.sel === i;
+        ctx.fillStyle = got ? 'rgba(244,236,214,1)' : 'rgba(200,192,176,.5)'; ctx.fillRect(cx - 55, cy - 30, 110, 60);
+        ctx.strokeStyle = sel ? rgba(PAL.vermil, 1) : ink(.5); ctx.lineWidth = sel ? 3 : 1; ctx.strokeRect(cx - 55, cy - 30, 110, 60);
+        ctx.textAlign = 'center'; ctx.font = BF(20); ctx.fillStyle = got ? ink(.85) : ink(.35); ctx.fillText(got ? (tr(STR.tabPage) + ' ' + (i + 1)) : '？', cx, cy);
+      });
+      const got = this.save.scrolls.includes(m.sel);
+      ctx.font = LANG === 'zh' ? '22px XWBody' : '19px XWBody'; ctx.fillStyle = ink(.85); ctx.textAlign = 'center';
+      wrapText(ctx, got ? tr(PAGES[m.sel]) : tr(STR.unknown), x + w - 290, top + 160, 440, LANG === 'zh' ? 38 : 30);
+      ctx.font = '14px XWBody'; ctx.fillStyle = ink(.4); ctx.fillText('↑ ↓', x + 330, y + h - 40);
+    } else {
+      CHAPTERS.forEach((c, i) => {
+        const cy = top + i * 74, sel = m.sel === i, avail = i <= this.save.chapter;
+        if (sel) ctx.fillStyle = 'rgba(188,56,42,.08)', ctx.fillRect(x + 40, cy - 30, w - 80, 62);
+        ctx.textAlign = 'left'; ctx.font = '22px XWBody'; ctx.fillStyle = ink(avail ? .6 : .3); ctx.fillText(tr(c.num), x + 90, cy);
+        ctx.font = BF(32); ctx.fillStyle = ink(avail ? .92 : .3); ctx.fillText(avail ? tr(c.name) : tr(STR.locked), x + 260, cy);
+        ctx.font = '20px XWBody'; ctx.fillStyle = ink(avail ? .6 : .25); ctx.fillText(avail ? tr(c.verse) : '', x + 560, cy);
+        if (this.save.done.includes(i)) drawSeal(ctx, x + w - 90, cy, 26, '阅');
+      });
+      ctx.textAlign = 'center'; ctx.font = '16px XWBody'; ctx.fillStyle = ink(.45); ctx.fillText(tr(STR.replayCh) + ' · Enter', VW / 2, y + h - 40);
+    }
+  }
+}
+
+function drawSeal(ctx, x, y, s, text) {
+  ctx.save();
+  ctx.fillStyle = rgba(PAL.vermil, .92);
+  ctx.beginPath(); ctx.moveTo(x - s / 2 + 2, y - s / 2); ctx.lineTo(x + s / 2, y - s / 2 + 1); ctx.lineTo(x + s / 2 - 1, y + s / 2); ctx.lineTo(x - s / 2, y + s / 2 - 1); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(250,240,230,.95)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const chars = [...text];
+  if (chars.length === 1) { ctx.font = `${s * .72}px XWBrush`; ctx.fillText(chars[0], x, y + s * .03); }
+  else if (chars.length === 2) { ctx.font = `${s * .44}px XWBrush`; ctx.fillText(chars[0], x, y - s * .2); ctx.fillText(chars[1], x, y + s * .24); }
+  ctx.restore();
+}
+
+let GAME;
+window.addEventListener('load', () => { GAME = new Game(document.getElementById('game')); document.title = tr(STR.title); });

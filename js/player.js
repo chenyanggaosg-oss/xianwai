@@ -1,0 +1,97 @@
+'use strict';
+// ---------- A-Yin: movement & collision ----------
+const PHYS = { G: 2200, JUMP: 780, RUN: 270, ACC: 2600, AIR: 1700, GLIDE: 150, MAXFALL: 950, WIND: 1150, COYOTE: .1, BUFFER: .13 };
+
+class Player {
+  constructor(x, y) {
+    this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.w = 20; this.h = 44;
+    this.facing = 1; this.onGround = false; this.ground = null; this.coyote = 0; this.jumpBuf = 0;
+    this.gliding = false; this.hp = 5; this.inv = 0; this.windUsed = false; this.lift = 0; this.anim = 0; this.playT = 0;
+    this.ribbon = []; for (let i = 0; i < 9; i++) this.ribbon.push({ x: x, y: y - 46, px: x, py: y - 46 });
+    this.wasGround = true;
+  }
+  rect() { return { x: this.x - this.w / 2, y: this.y - this.h, w: this.w, h: this.h }; }
+  center() { return [this.x, this.y - this.h / 2]; }
+
+  update(dt, inp, world, frozen) {
+    const dir = frozen ? 0 : (inp.down('right') ? 1 : 0) - (inp.down('left') ? 1 : 0);
+    if (dir) this.facing = dir;
+    const acc = this.onGround ? PHYS.ACC : PHYS.AIR;
+    const tgt = dir * PHYS.RUN;
+    if (this.vx < tgt) this.vx = Math.min(tgt, this.vx + acc * dt); else if (this.vx > tgt) this.vx = Math.max(tgt, this.vx - acc * dt);
+    if (!frozen && inp.pressed('jump')) this.jumpBuf = PHYS.BUFFER; else this.jumpBuf -= dt;
+    this.coyote = this.onGround ? PHYS.COYOTE : this.coyote - dt;
+    if (this.jumpBuf > 0 && this.coyote > 0) {
+      this.vy = -PHYS.JUMP; this.jumpBuf = 0; this.coyote = 0; this.onGround = false; this.ground = null; SND.jump();
+      this.game.fx.dust(this.x, this.y, 5);
+    }
+    const holding = !frozen && inp.down('jump');
+    if (!holding && this.vy < -260 && this.lift <= 0) this.vy *= Math.pow(.0001, dt);
+    this.vy += PHYS.G * dt;
+    this.gliding = false;
+    if (holding && this.vy > PHYS.GLIDE && !this.onGround) { this.vy = Math.max(PHYS.GLIDE, this.vy - 4000 * dt); this.gliding = true; }
+    if (this.vy > PHYS.MAXFALL) this.vy = PHYS.MAXFALL;
+    if (this.lift > 0) this.lift -= dt;
+    // ride moving platforms
+    if (this.ground && this.ground.dy) this.y += this.ground.dy;
+    const cols = world.colliders();
+    this.collide(dt, cols);
+    if (this.onGround && !this.wasGround) { SND.land(); this.windUsed = false; if (this.vyLand > 500) this.game.fx.dust(this.x, this.y, 6); }
+    this.wasGround = this.onGround;
+    if (this.inv > 0) this.inv -= dt;
+    if (this.playT > 0) this.playT -= dt;
+    this.anim += Math.abs(this.vx) > 20 ? dt * (Math.abs(this.vx) / PHYS.RUN) : 0;
+    this.updateRibbon(dt);
+  }
+
+  collide(dt, cols) {
+    // horizontal
+    this.x += this.vx * dt;
+    let r = this.rect();
+    for (const c of cols) {
+      if (c.oneway || !overlap(r, c)) continue;
+      if (this.y - c.y <= 14) continue; // standing on top / step: resolve vertically
+      if (r.x + r.w / 2 < c.x + c.w / 2) this.x = c.x - this.w / 2 - .01; else this.x = c.x + c.w + this.w / 2 + .01;
+      this.vx = 0; r = this.rect();
+    }
+    // vertical
+    const prevBottom = this.y - this.vy * dt;
+    this.vyLand = this.vy;
+    this.y += this.vy * dt;
+    this.onGround = false; this.ground = null;
+    r = this.rect();
+    for (const c of cols) {
+      if (!overlap(r, c)) continue;
+      if (c.oneway) {
+        if (this.vy >= 0 && prevBottom <= c.y + 4 + Math.abs(c.dy || 0)) { this.y = c.y; this.vy = 0; this.onGround = true; this.ground = c.ref || c; r = this.rect(); }
+        continue;
+      }
+      const prevTop = prevBottom - this.h;
+      if (this.vy < 0 && prevTop >= c.y + c.h - 2) { this.y = c.y + c.h + this.h; this.vy = 0; this.lift = 0; }
+      else if (this.y - c.y <= 22 + Math.abs(c.dy || 0)) { this.y = c.y; if (this.vy > 0) this.vy = 0; this.onGround = this.vy >= 0; if (this.onGround) this.ground = c.ref || c; }
+      else { if (this.x < c.x + c.w / 2) this.x = c.x - this.w / 2 - .01; else this.x = c.x + c.w + this.w / 2 + .01; }
+      r = this.rect();
+    }
+    // probe ground when resting exactly on surface
+    if (!this.onGround && this.vy >= 0) {
+      const probe = { x: r.x, y: this.y, w: r.w, h: 1.5 };
+      for (const c of cols) if (overlap(probe, c) && (!c.oneway || Math.abs(this.y - c.y) < 2)) { this.onGround = true; this.ground = c.ref || c; break; }
+    }
+  }
+
+  updateRibbon(dt) {
+    const rb = this.ribbon, ax = this.x - this.facing * 5, ay = this.y - 46;
+    rb[0].x = ax; rb[0].y = ay;
+    const t = performance.now() / 1000;
+    for (let i = 1; i < rb.length; i++) {
+      const p = rb[i];
+      const vx = (p.x - p.px) * .9, vy = (p.y - p.py) * .9;
+      p.px = p.x; p.py = p.y;
+      p.x += vx - this.facing * 18 * dt + Math.sin(t * 5 + i) * .25; p.y += vy + 260 * dt * dt * 4;
+    }
+    for (let k = 0; k < 3; k++) for (let i = 1; i < rb.length; i++) {
+      const a = rb[i - 1], b = rb[i]; const dx = b.x - a.x, dy = b.y - a.y; const d = Math.hypot(dx, dy) || 1; const L = 4.2;
+      const f = (d - L) / d; b.x -= dx * f; b.y -= dy * f;
+    }
+  }
+}

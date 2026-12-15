@@ -22,6 +22,7 @@ class FX {
     }
   }
   // a note made visible: a brush stroke from the qin to what it struck
+  arc(x, y, f, col) { this.add({ kind: 'arc', x, y, f, life: .24, col }); }
   bolt(x0, y0, x1, y1, col) { this.add({ kind: 'bolt', x: x0, y: y0, x1, y1, life: .22, col, bend: rr(Math.random, -40, 40) }); }
   // impact: two crossed brush slashes that snap open, plus flung shards
   slash(x, y, ang, len = 70, col, k = 2) {
@@ -88,6 +89,14 @@ class FX {
         const pts = []; for (let i = 0; i <= 12; i++) { const s = i / 12 * u; pts.push([(1 - s) * (1 - s) * p.x + 2 * (1 - s) * s * mx + s * s * p.x1, (1 - s) * (1 - s) * p.y + 2 * (1 - s) * s * my + s * s * p.y1]); }
         brush(ctx, pts, 12 * a + 2, ink(.9 * a), .15, .5, .1);
         brush(ctx, pts, 5 * a + 1, p.col ? rgba(p.col, a) : `rgba(255,248,230,${a})`, .15, .5, .1); break;
+      }
+      case 'arc': {
+        const u = Math.min(1, p.age / .07), R = 62, a0 = -2.05, a1 = .85, n = 14, pts = [];
+        for (let k = 0; k <= n; k++) { const a = a0 + (a1 - a0) * (k / n) * u, rr2 = R * (1 - .12 * Math.abs(k / n - .6)); pts.push([p.x + p.f * Math.cos(a) * rr2, p.y + Math.sin(a) * rr2]); }
+        const w = 15 * a + 2;
+        brush(ctx, pts, w + 4, ink(.75 * a), .9, .25, .03);
+        brush(ctx, pts, w, p.col ? rgba(p.col, .9 * a) : `rgba(255,252,242,${.95 * a})`, .9, .25, .03);
+        break;
       }
       case 'slash': {
         const u = Math.min(1, p.age / .06), L = p.size * (.4 + .6 * u), w = 10 * (1 - p.age / p.life) + 1;

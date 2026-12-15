@@ -27,6 +27,7 @@ const STR = {
   sfx: { zh: '音效', en: 'Sound' },
   fullscreen: { zh: '全屏', en: 'Fullscreen' },
   hero3d: { zh: '角色模型', en: 'Character model' },
+  qinHint: { zh: '琴身只能击退墨灵——唯有琴音，能让它们安息。', en: 'The qin’s body can only drive the ink back — only its voice can lay it to rest.' },
   language: { zh: '语言', en: 'Language' },
   back: { zh: '返回', en: 'Back' },
   on: { zh: '开', en: 'On' }, off: { zh: '关', en: 'Off' },
@@ -187,6 +188,7 @@ const SIGNS = {
   shade: { zh: '大墨魇记得一整句，需按顺序弹给它听', en: 'Larger wraiths remember a whole phrase — play it back in order' },
   wind: { zh: '崖下弹奏《清风》，乘风而上', en: 'Play “Clear Breeze” below a cliff to ride the wind' },
   codex: { zh: 'Tab 打开卷轴，可查看已习曲谱', en: 'Press Tab to open the Archive and review melodies' },
+  strike: { zh: 'F 或 X 挥琴横扫，击退墨灵\n琴身只能逼退它们，唯有琴音能让它们安息', en: 'F or X to swing the qin and drive wisps back\nIts body only pushes ink away — only its voice can lay it to rest' },
   pillar: { zh: '奏《高山》，令石柱升降', en: 'Play “High Mountains” to raise or lower pillars' },
   moon: { zh: '奏《明月》，照见隐匿的石台', en: 'Play “Bright Moon” to reveal hidden platforms' },
 };
@@ -198,6 +200,7 @@ const SIGNS_TOUCH = {
   note: { zh: '点右侧 宫 商 角 徵 羽 弹奏\n墨灵是画灰所化，头顶是它记得的音——弹给它听，它便安息', en: 'Tap Gong Shang Jue Zhi Yu on the right to play\nWisps are ash from burned paintings; each remembers one note — play it and they rest' },
   glide: { zh: '空中按住跳跃键，以袖御风，缓缓滑翔', en: 'Hold jump in the air to glide on your sleeves' },
   codex: { zh: '点右上卷轴图标，可查看已习曲谱', en: 'Tap the scroll icon (top right) to review melodies' },
+  strike: { zh: '点跳跃键旁的「琴」挥琴横扫，击退墨灵\n琴身只能逼退它们，唯有琴音能让它们安息', en: 'Tap 琴 beside the jump button to swing the qin\nIts body only pushes ink away — only its voice can lay it to rest' },
 };
 const STR_TOUCH = {
   anyKey: { zh: '轻触展卷', en: 'Tap to unroll the scroll' },

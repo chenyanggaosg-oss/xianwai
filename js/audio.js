@@ -230,6 +230,18 @@ class Sound {
     this.pluck(noteFreq('F#3'), { vel: .6, slide: -.06 }); this.pluck(noteFreq('C3'), { vel: .5 });
     this.noiseHit({ f0: 200, f1: 60, dur: .35, vel: .25, type: 'lowpass' });
   }
+  // the qin swung like a staff: all strings brushed open in one sweep, plus the whoosh of the sleeves
+  strum(dir = 1) {
+    if (!this.ctx) return; const t = this.now, ord = dir < 0 ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4];
+    ord.forEach((k, j) => this.pluck(PLAYER_NOTES[k] / 2, { t: t + j * .018, vel: .3, pan: (k - 2) * .16, dur: .9 }));
+    this.noiseHit({ f0: 700, f1: 2200, dur: .2, vel: .07, q: .6 });
+  }
+  // the qin's body meets ink: a hollow wooden knock
+  qinThud() {
+    if (!this.ctx) return;
+    this.tone(120, { dur: .18, vel: .3, f1: 55 }); this.tone(380, { dur: .07, vel: .12, f1: 240, type: 'triangle' });
+    this.noiseHit({ f0: 1400, f1: 500, dur: .12, vel: .12, q: 1.2 });
+  }
   // a note lands: string attack + body thump + paper tear; heavier for the final note
   impact(i, final) {
     if (!this.ctx) return; const t = this.now;

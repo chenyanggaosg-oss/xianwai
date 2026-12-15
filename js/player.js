@@ -47,6 +47,7 @@ class Player {
     this.wasGround = this.onGround;
     if (this.inv > 0) this.inv -= dt;
     if (this.playT > 0) this.playT -= dt;
+    if (this.swingT > 0) this.swingT -= dt; if (this.holdT > 0) this.holdT -= dt;
     this.anim += Math.abs(this.vx) > 20 ? dt * (Math.abs(this.vx) / PHYS.RUN) : 0;
     this.animate(dt);
     this.updateRibbon(dt);

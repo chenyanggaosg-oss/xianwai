@@ -5,10 +5,11 @@ const KEYS = {
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
   jump: ['Space', 'ArrowUp', 'KeyW'],
   n0: ['Digit1', 'Numpad1', 'KeyH'], n1: ['Digit2', 'Numpad2', 'KeyJ'], n2: ['Digit3', 'Numpad3', 'KeyK'], n3: ['Digit4', 'Numpad4', 'KeyL'], n4: ['Digit5', 'Numpad5', 'Semicolon'],
+  attack: ['KeyF', 'KeyX'],
   interact: ['KeyE', 'ArrowDown', 'KeyS'], pause: ['Escape', 'KeyP'], codex: ['Tab', 'KeyC'],
   confirm: ['Enter', 'Space', 'KeyE', 'NumpadEnter'], back: ['Escape', 'Backspace'],
 };
-const PAD = { 0: ['jump', 'confirm'], 1: ['n3', 'back'], 2: ['n1'], 3: ['n2'], 4: ['n0'], 5: ['n4'], 6: ['interact'], 7: ['interact'], 8: ['codex'], 9: ['pause'], 12: ['up'], 13: ['down', 'interact'], 14: ['left'], 15: ['right'] };
+const PAD = { 0: ['jump', 'confirm'], 1: ['n3', 'back'], 2: ['n1'], 3: ['n2'], 4: ['n0'], 5: ['n4'], 6: ['interact'], 7: ['attack'], 8: ['codex'], 9: ['pause'], 12: ['up'], 13: ['down', 'interact'], 14: ['left'], 15: ['right'] };
 class Input {
   constructor() {
     this.keys = new Set(); this.taps = new Set(); this.noteQ = []; this.cur = new Set(); this.prev = new Set(); this.device = 'kb'; this.any = false; this.click = false;
@@ -292,7 +293,7 @@ class Game {
     if (this.dialog) this.updateDialog(dt, inp);
     this.runScript(dt);
     const notes = inp.takeNotes();
-    if (!this.dialog && this.respawnT <= 0 && !this.exiting) for (const i of notes) this.onNote(i);
+    if (!this.dialog && this.respawnT <= 0 && !this.exiting) { for (const i of notes) this.onNote(i); if (inp.pressed('attack') && !this.teach) this.qinStrike(); }
     W.update(dt);
     const steps = 2;
     for (let s = 0; s < steps; s++) P.update(dt / steps, inp, W, frozen);
@@ -322,7 +323,7 @@ class Game {
     for (const w of W.waters) if (P.x > w.x && P.x < w.x + w.w && P.y > w.y + 18) { this.fall(); return; }
     const pr = P.rect();
     for (const th of W.thorns) if (overlap(pr, th)) this.hurt(th.x + th.w / 2);
-    for (const e of W.enemies) if (!e.dead && e.dying <= 0 && Math.hypot(e.x - pcx, e.y - pcy) < e.r + 13) this.hurt(e.x);
+    for (const e of W.enemies) if (!e.dead && e.dying <= 0 && !(e.stun > 0) && Math.hypot(e.x - pcx, e.y - pcy) < e.r + 13) this.hurt(e.x);
     for (const d of W.drips) if (d.drop && d.drop.warn <= 0 && Math.abs(d.x - P.x) < 16 && d.drop.y > P.y - P.h - 6 && d.drop.y < P.y + 4) { this.hurt(d.x); d.drop = null; }
     // checkpoints
     W.cps.forEach((c, i) => {
@@ -452,7 +453,7 @@ class Game {
     if (this.snapT > 0) { SND.noiseHit({ f0: 220, f1: 120, dur: .12, vel: .12 }); this.noteFlash[i] = .4; return; }
     const prevT = this.noteBuf.length ? this.noteBuf[this.noteBuf.length - 1].t : -9;
     let useful = false;
-    SND.playNote(i); P.playT = .3; this.noteFlash[i] = 1;
+    SND.playNote(i); P.playT = .3; P.holdT = 1.6; this.noteFlash[i] = 1;
     this.fx.glyph(P.x + P.facing * 10, P.y - 64, i); this.fx.ring(P.x, P.y - 24, 90, W.bloom > .5 ? MELODIES[MELODY_ORDER[Math.min(i, 3)]].color : null, .8, 2);
     this.achieve('ACH_FIRST_NOTE');
     if (this.teach) { this.teachNote(i); return; }
@@ -589,12 +590,40 @@ class Game {
   }
   // every landed note is seen, heard and felt: a stroke from the qin, a slash, a kick of the camera
   strikeFx(e, i, final) {
-    const P = this.player, sx = P.x + P.facing * 12, sy = P.y - 46, ang = Math.atan2(e.y - sy, e.x - sx);
+    const P = this.player, q = P.rig && P.rig.J ? P.rig.qinMid(P) : [P.x + P.facing * 12, P.y - 46], sx = q[0], sy = q[1], ang = Math.atan2(e.y - sy, e.x - sx);
     const col = this.world.bloom > .5 ? MELODIES[MELODY_ORDER[Math.min(i, 3)]].color : null;
     this.fx.bolt(sx, sy, e.x, e.y, col);
     this.fx.slash(e.x, e.y, ang, final ? 96 : 66, col, final ? 3 : 2);
     this.kick(Math.cos(ang) * (final ? 9 : 5), Math.sin(ang) * (final ? 9 : 5));
     SND.impact(i, final);
+  }
+  // the qin itself as a weapon: a two-handed sweep that drives ink back and stuns it (only a note can lay it to rest)
+  qinStrike() {
+    const P = this.player, W = this.world;
+    if (this.t < (this.atkAt || 0) || P.hp <= 0 || !W) return;
+    this.atkAt = this.t + .42; P.swingT = .32; P.holdT = 1.6;
+    const f = P.facing, cy = P.y - 36;
+    SND.strum(f);
+    this.fx.arc(P.x + f * 6, P.y - 34, f, W.bloom > .5 ? [190, 160, 110] : null);
+    let hits = 0;
+    for (const e of W.enemies) {
+      if (e.dead || e.dying > 0) continue;
+      const r = e.r || 16, dx = (e.x - P.x) * f, dy = e.y - cy;
+      if (dx < -16 || dx > 96 + r || Math.abs(dy) > 64 + r) continue;
+      hits++;
+      const big = (e.seq && e.seq.length > 1) || r > 20;
+      e.hitT = .18; e.kb = f * (big ? 380 : 560);
+      e.stun = Math.max(e.stun || 0, e.type === 'crow' ? .7 : big ? .6 : .85);
+      if (e.type === 'crow') { e.state = 'back'; e.dt = 0; e.cd = Math.max(e.cd || 0, 2.2); }
+      else if (e.state === 'windup' || e.state === 'lunge') { e.state = 'chase'; e.st = 0; e.cd = 1.5; }
+      const ang = Math.atan2(e.y - cy, e.x - P.x);
+      this.fx.slash(e.x, e.y, ang, big ? 80 : 64, null, 2);
+      this.fx.splat(e.x, e.y, big ? 8 : 5, f, null, this.floorUnder(e.x, e.y));
+    }
+    if (hits) {
+      this.hitStop = Math.max(this.hitStop || 0, .065); this.kick(f * 7, 2.5); this.shake = Math.max(this.shake, 3); SND.qinThud();
+      if (!this.save.qinHint) { this.save.qinHint = true; this.persist(); this.toast(tr(STR.qinHint)); }
+    }
   }
   kick(x, y) { this.kickX = (this.kickX || 0) + x; this.kickY = (this.kickY || 0) + y; }
   purify(e) {

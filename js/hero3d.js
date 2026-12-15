@@ -107,7 +107,7 @@ const Hero3D = {
     const pin = new THREE.Mesh(new THREE.CylinderGeometry(.3, .3, 10, 6), M.gold); this.bun.add(pin); pin.rotation.z = Math.PI / 2 - .25;
     const pinB = new THREE.Mesh(new THREE.SphereGeometry(.8, 8, 6), M.gold); pin.add(pinB); pinB.position.y = 5;
     // qin on the back
-    const qin = this.qin = new THREE.Group(); body.add(qin);
+    const qin = this.qin = new THREE.Group(); body.add(qin); qin.rotation.order = 'ZYX';
     const qb = add(new THREE.BoxGeometry(1, 4.2, 1.3), M.qin, qin); qb.userData.body = true; this.qinBody = qb;
     this.qinStrings = [-1.2, -.4, .4, 1.2].map(y => { const s = new THREE.Mesh(new THREE.BoxGeometry(1, .12, .12), M.string); qin.add(s); s.position.set(0, y * .8, .7); return s; });
     // ribbon, sash tails, side lock, tassels: flat strips following the rig's chains
@@ -196,7 +196,11 @@ const Hero3D = {
     this.eyes.forEach(e => { e.e.scale.y = blink ? .18 : 1.25; e.hl.visible = !blink; });
     // qin across the back
     const [q0, q1] = R.qinEnds(), a = this.v(q0, 0), b = this.v(q1, 0), d = new THREE.Vector3().subVectors(b, a), L = d.length();
-    this.qin.position.copy(a).addScaledVector(d, .5); this.qin.rotation.set(0, 0, Math.atan2(d.y, d.x)); this.qin.position.x -= 1.5;
+    const hold = Math.max(R.hold, R.sw);
+    this.qin.position.copy(a).addScaledVector(d, .5); this.qin.position.x -= 1.5 * (1 - hold);
+    // on the back the strings face outward; cradled, they turn up toward her hands; swung, the face leads the blow
+    this.qin.rotation.set(-1.15 * R.hold * (1 - R.sw), 0, Math.atan2(d.y, d.x));
+    this.qinStrings.forEach((s, k) => s.position.y = [-1.2, -.4, .4, 1.2][k] * .8 + Math.sin(t * 90 + k * 1.7) * .18 * R.pluck);
     this.qinBody.scale.set(L, 1, 1); this.qinStrings.forEach(s => s.scale.x = L * .9);
     // strips
     this.setStrip(this.ribbon, chain(R.ribbon), -.5, u => 1 - u * .35);

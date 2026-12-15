@@ -40,7 +40,7 @@ function pose(o) { return Object.assign({ hipX: 0, hipY: 22.6, lean: .03, head: 
 
 class HeroRig {
   constructor() {
-    this.cur = pose({}); this.ph = 0; this.landT = 0; this.wasG = true; this.pluck = 0;
+    this.cur = pose({}); this.hold = 0; this.sw = 0; this.ph = 0; this.landT = 0; this.wasG = true; this.pluck = 0;
     this.skirt = [-7.2, -3.6, 0, 3.6, 7.2].map(() => new Chain(5, 4.6 * RIG_K));
     this.sleeveB = [new Chain(3, 3.6 * RIG_K), new Chain(4, 3.4 * RIG_K)];
     this.sleeveF = [new Chain(3, 3.6 * RIG_K), new Chain(4, 3.4 * RIG_K)];
@@ -78,7 +78,11 @@ class HeroRig {
       p = pose({ hipY: 22.6 + br * .22, lean: .025 + br * .01, head: Math.sin(t * .7) * .04, aBs: .1 + br * .02, aFs: -.04 - br * .02 });
     }
     if (this.landT > 0) { const k = this.landT / .16; p.hipY -= 4.6 * k; p.lean += .16 * k; p.aBs += .3 * k; p.aFs += .35 * k; p.head += .08 * k; }
-    if (P.playT > 0 || this.pluck > 0) { p.aFs = 1.05; p.aFe = 1.05 + Math.sin(t * 40) * .06 * this.pluck; p.aBs = .55; p.aBe = 1.25; p.head = .12; }
+    if (P.playT > 0 || this.pluck > 0 || (P.holdT || 0) > 0) {
+      // the qin cradled across the forearms: back hand steadies the head, front hand plucks
+      p.aBs = .42; p.aBe = 1.42; p.aFs = .9; p.aFe = .98 + Math.sin(t * 40) * .08 * this.pluck; p.head = .1 + .04 * this.pluck;
+      if (!P.onGround) { p.aBs += .25; p.aFs += .2; }
+    }
     return p;
   }
   update(P, dt, t) {
@@ -91,6 +95,17 @@ class HeroRig {
     const tg = this.target(P, t, dt), c = this.cur;
     const k = 1 - Math.exp(-dt * (P.onGround && spd > 15 ? 26 : 15));
     for (const key of POSE_KEYS) c[key] += (tg[key] - c[key]) * k;
+    const holding = P.playT > 0 || (P.holdT || 0) > 0 || (P.swingT || 0) > 0;
+    this.hold += ((holding ? 1 : 0) - this.hold) * (1 - Math.exp(-dt * (holding ? 16 : 6)));
+    this.sw += (((P.swingT || 0) > .02 ? 1 : 0) - this.sw) * (1 - Math.exp(-dt * 30));
+    if ((P.swingT || 0) > 0) {
+      // two-handed sweep: raise the qin overhead and bring it down in front like a staff
+      const u = 1 - P.swingT / .32, wind = u < .22 ? easeIO(u / .22) : 1, cut = u < .22 ? 0 : Math.min(1, easeIO((u - .22) / .3));
+      const s = lerp(lerp(c.aFs, 3.3, wind), .5, cut);
+      c.aFs = s; c.aFe = .18; c.aBs = s - .2; c.aBe = .42;
+      c.lean = lerp(c.lean, -.08, wind * (1 - cut)) + .24 * cut * (1 - Math.max(0, u - .7) / .3);
+      c.hipY -= 1.6 * cut * (1 - u); c.head = -.1 * wind + .1 * cut;
+    }
     this.solve(P);
     this.cloth(P, dt, t);
   }
@@ -152,7 +167,18 @@ class HeroRig {
     this.qinTassel.step(qx, qy, dt, g, damp, null, 0, wind * .5);
   }
   bunPos() { const J = this.J, a = J.ha; return [J.hc[0] - Math.cos(a) * 3.6 + Math.sin(a) * 6.6, J.hc[1] - Math.sin(a) * 3.6 - Math.cos(a) * 6.6]; }
-  qinEnds() { const J = this.J, u = J.up, n = J.n; return [[J.neck[0] - n[0] * 5.2 + u[0] * 6.5, J.neck[1] - n[1] * 5.2 + u[1] * 6.5], [J.hip[0] - n[0] * 9.5 - u[0] * 1, J.hip[1] - n[1] * 9.5 - u[1] * 1]]; }
+  qinBack() { const J = this.J, u = J.up, n = J.n; return [[J.neck[0] - n[0] * 5.2 + u[0] * 6.5, J.neck[1] - n[1] * 5.2 + u[1] * 6.5], [J.hip[0] - n[0] * 9.5 - u[0] * 1, J.hip[1] - n[1] * 9.5 - u[1] * 1]]; }
+  qinEnds() {
+    const J = this.J, bk = this.qinBack(); if (this.hold < .01 && this.sw < .01) return bk;
+    const L = Math.hypot(bk[0][0] - bk[1][0], bk[0][1] - bk[1][1]);
+    const bw = J.armB.wr, fw = J.armF.wr, cx = (bw[0] + fw[0]) / 2 + 1.5, cy = (bw[1] + fw[1]) / 2 + 2.2, dx = Math.cos(-.12), dy = Math.sin(-.12);
+    const held = [[cx + dx * L * .55, cy + dy * L * .55], [cx - dx * L * .45, cy - dy * L * .45]];
+    const d = J.armF.d, g = J.armF.wr, swing = [[g[0] + d[0] * L * .92, g[1] + d[1] * L * .92], [g[0] - d[0] * L * .08, g[1] - d[1] * L * .08]];
+    const mix = (a, b, k) => a.map((p, i) => [lerp(p[0], b[i][0], k), lerp(p[1], b[i][1], k)]);
+    return mix(mix(bk, held, this.hold), swing, this.sw);
+  }
+  // where note bolts leave from: the middle of the strings, in world space
+  qinMid(P) { const [a, b] = this.qinEnds(); return this.W(P, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 1.2); }
 
   // ---------- drawing (world space) ----------
   draw(ctx, P, t) {

@@ -22,7 +22,8 @@ An original ink‑wash (水墨) musical puzzle‑platformer. You are A‑Yin, a 
 | Move 移动 | ← → / A D | Left stick / D‑pad | ◀ ▶ bottom left 左下 |
 | Jump, hold to glide 跳跃，按住滑翔 | Space / W / ↑ | A | Big button bottom right 右下大圆键 |
 | Notes 宫 商 角 徵 羽 | 1 2 3 4 5 or H J K L ; | LB X Y B RB | Arc of 5 buttons, right 右侧五音键 |
-| Talk 交谈 | E / S / ↓ | RT / LT | ◎ above ◀ ▶ |
+| Qin sweep 挥琴横扫 | F / X | RT | 琴 beside jump 跳跃键旁 |
+| Talk 交谈 | E / S / ↓ | LT | ◎ above ◀ ▶ |
 | Archive 卷轴 | Tab / C | Back | Scroll icon, top right 右上 |
 | Pause 暂停 | Esc / P | Start | ❚❚ top right 右上 |
 

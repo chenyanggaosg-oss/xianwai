@@ -60,7 +60,7 @@ function buildLevels() {
     L.ground(4560, 500, 640).thorn(4890, 640, 70).ground(5060, 400, 560).ground(5460, 300, 470).rock(5600, 360, 110).page(5655, 318, 2);
     L.ground(5760, 840, 600);
     L.wisp(1880, 505, 0).wisp(2150, 485, 2).wisp(2500, 505, 4, 50).wisp(4120, 560, 1, 120).wisp(4740, 590, 3, 80).wisp(5300, 500, 0).wisp(5950, 545, 1).wisp(6160, 540, 4);
-    L.sign(360, 600, 'move').sign(880, 600, 'jump').sign(1660, 560, 'note').sign(2040, 560, 'skill').sign(2520, 560, 'glide').sign(4760, 640, 'codex');
+    L.sign(360, 600, 'move').sign(880, 600, 'jump').sign(1660, 560, 'note').sign(1850, 560, 'strike').sign(2040, 560, 'skill').sign(2520, 560, 'glide').sign(4760, 640, 'codex');
     L.cp(120, 600).cp(2990, 640).cp(4640, 640).cp(5830, 600);
     L.npc('fisher', 3250, 640, 'water', 'fisherPre', 'fisherPost', 'fisherAgain');
     L.folk('child', 640, 600, 'childPre', 'childAgain', 12);

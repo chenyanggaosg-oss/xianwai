@@ -106,6 +106,7 @@ class TouchUI {
         add('act', (lx + rx) / 2, py - pr * 2.05, u * .95, ['interact'], { icon: 'act', slide: true });
         const R = u * 1.7, jx = w - I.r - 16 - R, jy = h - I.b - 14 - R, A = R + u * 2.9;
         add('jump', jx, jy, R, ['jump'], { icon: 'jump' });
+        { const a = 222 * Math.PI / 180, d = R + u * .98; add('atk', jx + Math.cos(a) * d, jy + Math.sin(a) * d, u * .8, ['attack'], { icon: 'qin' }); }
         for (let i = 0; i < 5; i++) {
           const a = (170 + i * 27.5) * Math.PI / 180;
           add('n' + i, jx + Math.cos(a) * A, jy + Math.sin(a) * A, u, ['n' + i], { note: i });
@@ -161,6 +162,7 @@ class TouchUI {
       case 'act':
         ctx.beginPath(); ctx.arc(x, y, s * .34, 0, TAU); ctx.lineWidth = Math.max(1.5, s * .09); ctx.stroke();
         ctx.beginPath(); ctx.arc(x, y, s * .13, 0, TAU); ctx.fill(); break;
+      case 'qin': ctx.font = `${Math.round(s * 1.05)}px XWBrush, serif`; ctx.fillText('琴', x, y + s * .04); break;
       case 'pause': ctx.fillRect(x - s * .28, y - s * .32, s * .18, s * .64); ctx.fillRect(x + s * .1, y - s * .32, s * .18, s * .64); break;
       case 'codex':
         ctx.lineWidth = Math.max(1.5, s * .09);

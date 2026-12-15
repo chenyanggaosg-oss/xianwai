@@ -453,6 +453,7 @@ class World {
   }
   updateCrow(e, dt, P) {
     e.cd -= dt;
+    if (e.stun > 0) { e.stun -= dt; e.y += 60 * dt; return; }
     const toward = (tx, ty, sp) => { const dx = tx - e.x, dy = ty - e.y, l = Math.hypot(dx, dy); if (l < sp * dt) { e.x = tx; e.y = ty; return true; } e.x += dx / l * sp * dt; e.y += dy / l * sp * dt; return false; };
     if (e.state === 'dive') { e.dt = (e.dt || 0) + dt; if (toward(e.tx, e.ty, 430) || e.dt > 1.5) { e.state = 'back'; e.dt = 0; } }
     else if (e.state === 'back') { if (toward((e.hx ?? e.x0) + Math.sin(this.t * .9 + e.ph) * e.range, e.y0, 230)) e.state = 'hover'; }

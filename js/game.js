@@ -325,6 +325,7 @@ class Game {
     for (const th of W.thorns) if (overlap(pr, th)) this.hurt(th.x + th.w / 2);
     for (const e of W.enemies) if (!e.dead && e.dying <= 0 && !(e.stun > 0) && Math.hypot(e.x - pcx, e.y - pcy) < e.r + 13) this.hurt(e.x);
     for (const b of W.projs) if (!b.dead && !b.mine && Math.hypot(b.x - pcx, b.y - pcy) < 20) { b.dead = true; this.fx.splat(b.x, b.y, 6, Math.sign(b.vx) || 1); this.hurt(b.x - b.vx * .05); }
+    for (const d of W.drips) if (Math.abs(d.x - P.x) < 40 && Math.abs(d.y2 - P.y) < 60) { bestiaryNote(this, 'drip'); break; }
     for (const d of W.drips) if (d.drop && d.drop.warn <= 0 && Math.abs(d.x - P.x) < 16 && d.drop.y > P.y - P.h - 6 && d.drop.y < P.y + 4) { this.hurt(d.x); d.drop = null; }
     // checkpoints
     W.cps.forEach((c, i) => {
@@ -350,7 +351,7 @@ class Game {
           this.nearNpc = n;
           if (inp.pressed('interact')) {
             const first = !n.met; n.met = true; n.awake = true;
-            this.say(first ? n.pre : n.again, () => { if (first && n.gift != null && !this.save.scrolls.includes(n.gift)) this.givePage(n.gift, n.x, n.y - 60); });
+            this.say(first ? n.pre : npcAgain(this, n), () => { if (first && n.gift != null && !this.save.scrolls.includes(n.gift)) this.givePage(n.gift, n.x, n.y - 60); });
           }
         }
         continue;
@@ -362,7 +363,7 @@ class Game {
           P.vx = 0;
         } else if (n.met && !this.dialog && !this.script) {
           this.nearNpc = n;
-          if (inp.pressed('interact')) this.say(n.again);
+          if (inp.pressed('interact')) this.say(npcAgain(this, n));
         }
       }
     }
@@ -391,6 +392,7 @@ class Game {
     const W = this.world; W.walls = []; this.guardian = G;
     const idx = this.chapter, had = this.knownSkills();
     if (!this.save.guardians.includes(idx)) this.save.guardians.push(idx);
+    bestiaryNote(this, G.kind);
     const gained = this.knownSkills().find(k => !had.includes(k));
     if (gained) setTimeout(() => { if (this.state === 'play') { this.banner = { kind: gained, t: 0, learned: true, skill: true }; SND.success(); } }, 900);
     else if (idx === 7) setTimeout(() => this.toast(tr(STR.echoBonus)), 1500);
@@ -652,7 +654,7 @@ class Game {
     this.hitStop = Math.max(this.hitStop || 0, big ? .09 : .05); this.shake = Math.max(this.shake, big ? 7 : 3);
     this.fx.splat(e.x, e.y, big ? 22 : 12, Math.sign(e.x - this.player.x), null, this.floorUnder(e.x, e.y));
     this.stain(e.x, e.y, big ? 8 : 4);
-    e.dying = .01; SND.purify(e.seq[e.seq.length - 1]);
+    e.dying = .01; SND.purify(e.seq[e.seq.length - 1]); bestiaryNote(this, beastOf(e));
     this.fx.release(e.x, e.y, this.world.bloom > .5, MELODIES[MELODY_ORDER[Math.min(e.seq[e.seq.length - 1], 3)]].color);
     this.fx.ring(e.x, e.y, big ? 150 : 90, null, .45, big ? 6 : 4);
     this.fx.burst(e.x, e.y, this.world.bloom > .5, e.seq.length > 1 ? 26 : 16);
@@ -673,7 +675,7 @@ class Game {
         this.fx.windGust(P.x, P.y);
       }
       for (const d of W.drafts) if (Math.abs(clamp(P.x, d.x, d.x + d.w) - P.x) < 620) { d.on = 8; this.fx.windGust(d.x + d.w / 2, d.bottom - 40); }
-      for (const f of W.fogs) if (!f.cleared && Math.abs(f.x + f.w / 2 - P.x) < 540) { f.cleared = true; this.fx.burst(f.x + f.w / 2, P.y - 40, W.bloom > .5, 20, [60, 56, 50]); }
+      for (const f of W.fogs) if (!f.cleared && Math.abs(f.x + f.w / 2 - P.x) < 540) { f.cleared = true; bestiaryNote(this, 'fog'); this.fx.burst(f.x + f.w / 2, P.y - 40, W.bloom > .5, 20, [60, 56, 50]); }
     } else if (kind === 'mountain') {
       for (const p of W.pillars) if (Math.abs(p.x + p.w / 2 - P.x) < 460) p.raised = !p.raised;
       this.shake = 8;
@@ -733,7 +735,7 @@ class Game {
 
   // ---------- ending ----------
   beginEnding() {
-    this.achieve('ACH_END');
+    this.achieve('ACH_END'); bestiaryNote(this, 'wraith');
     if (PAGES.every((_, i) => this.save.scrolls.includes(i))) this.achieve('ACH_TRUE');
     this.save.finished = true; this.persist();
     this.fadeTarget = 1; SND.music?.stop();
@@ -801,9 +803,9 @@ class Game {
   }
   updateCodex(m, inp) {
     if (inp.pressed('back') || inp.pressed('codex')) { this.closeMenu(); return; }
-    if (inp.pressed('left')) { m.tab = (m.tab + 2) % 3; m.sel = 0; SND.ui(); }
-    if (inp.pressed('right')) { m.tab = (m.tab + 1) % 3; m.sel = 0; SND.ui(); }
-    const n = [4 + SKILL_ORDER.length, PAGES.length, LEVELS.length][m.tab], cols = 4;
+    if (inp.pressed('left')) { m.tab = (m.tab + 3) % 4; m.sel = 0; SND.ui(); }
+    if (inp.pressed('right')) { m.tab = (m.tab + 1) % 4; m.sel = 0; SND.ui(); }
+    const n = [4 + SKILL_ORDER.length, PAGES.length, LEVELS.length, BESTIARY.length][m.tab], cols = 4;
     if (m.tab === 1) {
       if (inp.pressed('down')) m.sel = Math.min(n - 1, m.sel + cols); if (inp.pressed('up')) m.sel = Math.max(0, m.sel - cols);
       if (inp.pressed('interact') || inp.pressed('jump')) { }
@@ -825,9 +827,10 @@ class Game {
       if (m.type === 'codex') {
         const x = 120, y = 70, w = VW - 240, h = VH - 140, top = y + 120;
         if (!inBox(x - 16, y - 8, w + 32, h + 16)) { this.closeMenu(); return true; }
-        for (let i = 0; i < 3; i++) { const tx = VW / 2 + (i - 1) * 200; if (inBox(tx - 95, y + 24, 190, 60)) { if (m.tab !== i) { m.tab = i; m.sel = 0; SND.ui(); } return true; } }
+        for (let i = 0; i < 4; i++) { const tx = VW / 2 + (i - 1.5) * 190; if (inBox(tx - 92, y + 24, 184, 60)) { if (m.tab !== i) { m.tab = i; m.sel = 0; SND.ui(); } return true; } }
         if (m.tab === 0) { for (let i = 0; i < 4 + SKILL_ORDER.length; i++) if (inBox(x + 40, this.melRowY(top, i) - 24, w - 80, 48)) { m.sel = i; SND.ui(); return true; } }
         else if (m.tab === 1) { for (let i = 0; i < PAGES.length; i++) { const [cx, cy] = this.pageCell(x, top, i); if (inBox(cx - 58, cy - 27, 116, 54)) { m.sel = i; SND.ui(); return true; } } }
+        else if (m.tab === 3) { const i = bestiaryHit(gx, gy, x, top); if (i >= 0) { m.sel = i; SND.ui(); } }
         else for (let i = 0; i < LEVELS.length; i++) if (inBox(x + 40, top + i * 46 - 22, w - 80, 46)) {
           if (m.sel === i) { const avail = i <= Math.min(LEVELS.length - 1, this.save.chapter); if (avail) { SND.uiOk(); this.menuStack = []; this.showCard(i, 0); } else SND.fail(); }
           else { m.sel = i; SND.ui(); }
@@ -1271,12 +1274,12 @@ class Game {
     ctx.fillStyle = 'rgba(110,70,40,1)'; ctx.fillRect(x - 16, y - 8, 16, h + 16); ctx.fillRect(x + w, y - 8, 16, h + 16);
     ctx.strokeStyle = ink(.7); ctx.lineWidth = 1.5; ctx.strokeRect(x + 14, y + 14, w - 28, h - 28);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ['tabMel', 'tabPage', 'tabCh'].forEach((k, i) => {
-      const tx = VW / 2 + (i - 1) * 200, sel = m.tab === i;
+    ['tabMel', 'tabPage', 'tabCh', 'tabBeast'].forEach((k, i) => {
+      const tx = VW / 2 + (i - 1.5) * 190, sel = m.tab === i;
       ctx.font = sel ? BF(32) : BF(26); ctx.fillStyle = sel ? ink(.92) : ink(.45); ctx.fillText(tr(STR[k]), tx, y + 54);
       if (sel) brush(ctx, [[tx - 50, y + 78], [tx, y + 75], [tx + 50, y + 79]], 4, rgba(PAL.vermil, .8));
     });
-    ctx.font = '15px XWBody'; ctx.fillStyle = ink(.4); ctx.fillText('◀ ▶', VW / 2 + 330, y + 54);
+    ctx.font = '15px XWBody'; ctx.fillStyle = ink(.4); ctx.fillText('◀ ▶', x + w - 52, y + 54);
     const top = y + 120;
     if (m.tab === 0) {
       MELODY_ORDER.forEach((k, i) => {
@@ -1313,7 +1316,8 @@ class Game {
       ctx.font = LANG === 'zh' ? '21px XWBody' : '18px XWBody'; ctx.fillStyle = ink(.85); ctx.textAlign = 'center';
       wrapText(ctx, got ? tr(PAGES[m.sel]) : tr(STR.unknown), x + w - 235, top + 150, 380, LANG === 'zh' ? 36 : 28);
       ctx.font = '15px XWBody'; ctx.fillStyle = ink(.5); ctx.fillText(`${this.save.scrolls.length} / ${PAGES.length}`, x + w - 235, y + h - 40);
-    } else {
+    } else if (m.tab === 3) drawBestiary(ctx, this, m, x, y, w, h, top);
+    else {
       LEVELS.forEach((L, i) => {
         const cy = top - 10 + i * 46, sel = m.sel === i, avail = i <= this.save.chapter, c = CHAPTERS[L.chapter], sc = SCROLLS[i] || {};
         if (sel) ctx.fillStyle = 'rgba(188,56,42,.08)', ctx.fillRect(x + 40, cy - 22, w - 80, 44);

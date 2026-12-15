@@ -1,0 +1,31 @@
+{
+  "name": "beyond-the-strings",
+  "productName": "Beyond the Strings",
+  "version": "1.0.0",
+  "description": "弦外 Beyond the Strings — an ink-wash musical puzzle platformer",
+  "main": "electron/main.js",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64",
+    "dist:mac": "electron-builder --mac --universal",
+    "dist:linux": "electron-builder --linux --x64"
+  },
+  "optionalDependencies": {
+    "steamworks.js": "^0.4.0"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.yourstudio.beyondthestrings",
+    "productName": "Beyond the Strings",
+    "directories": { "output": "build/dist" },
+    "files": ["index.html", "css/**", "js/**", "electron/**", "steam_appid.txt", "node_modules/steamworks.js/**"],
+    "asarUnpack": ["node_modules/steamworks.js/**"],
+    "win": { "target": "dir" },
+    "mac": { "target": "dir", "category": "public.app-category.games" },
+    "linux": { "target": "dir" }
+  }
+}

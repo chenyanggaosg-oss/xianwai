@@ -516,29 +516,7 @@ function noteBadge(ctx, x, y, n, done, scale = 1) {
   ctx.font = `${17 * scale}px XWBrush`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(NOTE_GLYPH[n], x, y + 1);
 }
-function drawWisp(ctx, e, t) {
-  const x = e.x, y = e.y + Math.sin(t * 2.4 + e.ph) * 6, R = e.r;
-  const a = e.dying > 0 ? 1 - e.dying : 1, sc = 1 + (e.dying > 0 ? e.dying * .8 : 0);
-  ctx.save(); ctx.globalAlpha = a;
-  for (let k = 0; k < 5; k++) {
-    const ang = Math.PI / 2 + (k - 2) * .35, L = R * (1.4 + .4 * Math.sin(t * 3 + k));
-    const pts = [];
-    for (let i = 0; i <= 6; i++) { const u = i / 6; pts.push([x + Math.cos(ang) * L * u * sc + Math.sin(t * 4 + k + u * 4) * 4 * u, y + Math.sin(ang) * L * u * sc]); }
-    brush(ctx, pts, R * .55, ink(.5), 0, 1, .02);
-  }
-  const g = ctx.createRadialGradient(x, y, 0, x, y, R * 1.6 * sc);
-  g.addColorStop(0, ink(.95)); g.addColorStop(.55, ink(.75)); g.addColorStop(1, ink(0));
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R * 1.6 * sc, 0, TAU); ctx.fill();
-  ctx.strokeStyle = 'rgba(60,56,52,.8)'; ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.arc(x, y, R * .7, t * 2, t * 2 + 3.5); ctx.stroke();
-  const ex = e.face || 1;
-  blob(ctx, x - 5 + ex * 3, y - 2, 2.6, 3.4, 'rgba(240,232,215,.95)'); blob(ctx, x + 5 + ex * 3, y - 2, 2.6, 3.4, 'rgba(240,232,215,.95)');
-  ctx.restore();
-  if (e.dying <= 0) {
-    const seq = e.seq, n = seq.length, by = y - R - 22;
-    for (let i = 0; i < n; i++) noteBadge(ctx, x + (i - (n - 1) / 2) * 27, by, seq[i], i < e.prog, n > 1 ? .9 : 1);
-  }
-}
+// drawWisp lives in enemies.js
 
 // ---- the protagonist A-Yin ----
 const HERO_SCALE = 1.45;

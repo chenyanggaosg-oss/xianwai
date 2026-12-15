@@ -161,6 +161,34 @@ class Sound {
     [o1, o2, lfo, n].forEach(s => { s.start(t); s.stop(end); });
   }
 
+  // bowed string ensemble (a soft erhu/strings section): detuned saws, slow swell, gentle vibrato
+  strings(freqs, o = {}) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = o.t ?? c.currentTime, dur = o.dur ?? 2, v = o.vel ?? .05, att = o.att ?? Math.min(.8, dur * .35);
+    const out = c.createGain(); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(v, t + att);
+    out.gain.setValueAtTime(v, t + dur); out.gain.linearRampToValueAtTime(0, t + dur + (o.rel ?? 1.1));
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = .7;
+    lp.frequency.setValueAtTime(o.dark ?? 700, t); lp.frequency.linearRampToValueAtTime(o.bright ?? 1500, t + att); lp.frequency.linearRampToValueAtTime(o.dark ?? 700, t + dur + 1);
+    const pan = c.createStereoPanner(); pan.pan.value = o.pan ?? 0;
+    lp.connect(out); out.connect(pan); pan.connect(o.bus || this.musicBus);
+    const end = t + dur + (o.rel ?? 1.1) + .1;
+    const lfo = c.createOscillator(); lfo.frequency.value = 4.6; const lg = c.createGain(); lg.gain.value = 0; lg.gain.linearRampToValueAtTime(1, t + att + .3);
+    lfo.connect(lg); lfo.start(t); lfo.stop(end);
+    for (const f of freqs) for (const det of [-7, 0, 6]) {
+      const os = c.createOscillator(); os.type = 'sawtooth'; os.frequency.value = f; os.detune.value = det + (Math.random() - .5) * 4;
+      const vg = c.createGain(); vg.gain.value = f * .004; lg.connect(vg); vg.connect(os.frequency);
+      const g = c.createGain(); g.gain.value = 1 / (freqs.length * 3);
+      os.connect(g); g.connect(lp); os.start(t); os.stop(end);
+    }
+  }
+  // percussion: 大鼓 (deep drum), 堂鼓 (mid drum), 木鱼 (woodblock)
+  drum(kind, o = {}) {
+    if (!this.ctx) return;
+    const t = o.t ?? this.now, v = o.vel ?? .3, bus = o.bus || this.musicBus;
+    if (kind === 'big') { this.tone(78, { t, dur: .7, vel: v, f1: 42, bus }); this.noiseHit({ t, f0: 220, f1: 80, dur: .35, vel: v * .5, type: 'lowpass', att: .003, bus }); }
+    else if (kind === 'mid') { this.tone(160, { t, dur: .3, vel: v * .8, f1: 110, bus }); this.noiseHit({ t, f0: 700, f1: 300, dur: .16, vel: v * .35, att: .002, bus }); }
+    else { this.tone(980, { t, dur: .06, vel: v * .5, type: 'triangle', bus }); this.noiseHit({ t, f0: 2200, dur: .04, vel: v * .25, q: 4, att: .001, bus }); }
+  }
   bell(freq, o = {}) {
     if (!this.ctx) return;
     const c = this.ctx, t = o.t ?? c.currentTime, v = o.vel ?? .3, dec = o.decay ?? 6;
@@ -201,6 +229,20 @@ class Sound {
   hurt() {
     this.pluck(noteFreq('F#3'), { vel: .6, slide: -.06 }); this.pluck(noteFreq('C3'), { vel: .5 });
     this.noiseHit({ f0: 200, f1: 60, dur: .35, vel: .25, type: 'lowpass' });
+  }
+  // a note lands: string attack + body thump + paper tear; heavier for the final note
+  impact(i, final) {
+    if (!this.ctx) return; const t = this.now;
+    this.tone(final ? 140 : 190, { dur: final ? .28 : .14, vel: final ? .32 : .2, f1: final ? 48 : 70 });
+    this.noiseHit({ f0: final ? 2600 : 3400, f1: 900, dur: final ? .22 : .11, vel: final ? .16 : .1, q: .8 });
+    this.pluck(PLAYER_NOTES[i] * 2, { t: t + .005, vel: .22, bright: 6000, warm: false, dur: .12 });
+  }
+  // the hero is struck: a string snaps against wood
+  snapHit() {
+    if (!this.ctx) return; const t = this.now;
+    this.tone(95, { dur: .35, vel: .38, f1: 40 });
+    this.noiseHit({ f0: 5000, f1: 1600, dur: .16, vel: .18, q: 1.4 });
+    this.pluck(noteFreq('B2'), { t, vel: .35, slide: .08, dur: .2, bright: 2400 });
   }
   purify(i) {
     const f = PLAYER_NOTES[i] * 2;
@@ -328,7 +370,9 @@ function parsePhrase(s) {
 for (const k in TRACKS) { const t = TRACKS[k]; t.pA = parsePhrase(t.A); t.pB = parsePhrase(t.B); }
 
 class Music {
-  constructor(snd) { this.snd = snd; this.name = null; this.bus = null; this.intensity = 1; this.next = 0; }
+  constructor(snd) { this.snd = snd; this.name = null; this.bus = null; this.intensity = 1; this.next = 0; this.combat = 0; }
+  // 0..1, how hard the world is pressing on A-Yin right now: fades in the drum layer
+  setCombat(k) { if (!this.cbus || Math.abs(k - this.combat) < .01) return; this.combat = k; this.cbus.gain.setTargetAtTime(k, this.snd.ctx.currentTime, k > .5 ? .25 : 1.2); }
   play(name, intensity = 1) {
     const s = this.snd; if (!s.ctx) return;
     this.intensity = intensity;
@@ -337,6 +381,7 @@ class Music {
     this.name = name; this.track = TRACKS[name];
     const c = s.ctx; this.bus = c.createGain(); this.bus.gain.value = 0; this.bus.gain.setTargetAtTime(1, c.currentTime, .8);
     this.bus.connect(s.musicBus);
+    this.cbus = c.createGain(); this.cbus.gain.value = this.combat; this.cbus.connect(this.bus);
     this.next = c.currentTime + 1.2; this.idx = 0; this.loop = 0;
   }
   stop() {
@@ -380,9 +425,21 @@ class Music {
       beat += ev.d;
     }
     // bass & ostinato
-    const bars = Math.ceil(beat / 4);
+    const bars = Math.ceil(beat / 4), battle = !!tr.ostinato;
     for (let b = 0; b < bars; b++) {
       const bn = tr.bass[b % tr.bass.length], bf = noteFreq(bn), tb = t0 + b * 4 * spb;
+      // a bowed chord bed under every bar: root, fifth, and the ninth above (open, pentatonic)
+      if (full || b % 2 === 0) s.strings([bf, bf * 1.5, bf * 2.25], { t: tb, dur: 4 * spb * .95, vel: full ? (battle ? .05 : .04) : .025, bus, pan: .05, bright: battle ? 1900 : 1300 });
+      if (full && key === 'B' && !battle) s.strings([bf * 4, bf * 6], { t: tb + spb, dur: 3 * spb, vel: .012, bus, pan: .35, bright: 2600, dark: 1400 });
+      // drums: always in battle tracks; elsewhere they live on the combat layer and only swell in when hunted
+      const dbus = battle ? bus : this.cbus;
+      for (let k = 0; k < 4; k++) {
+        const tk = tb + k * spb;
+        if (k === 0) s.drum('big', { t: tk, vel: .32, bus: dbus });
+        if (k === 2) s.drum(battle ? 'big' : 'mid', { t: tk, vel: .22, bus: dbus });
+        if (k === 3 && b % 2 === 1) s.drum('mid', { t: tk + spb * .5, vel: .18, bus: dbus });
+        s.drum('wood', { t: tk + spb * .5, vel: k % 2 ? .14 : .08, bus: dbus });
+      }
       if (full || b % 2 === 0) s.pluck(bf, { t: tb, vel: full ? .38 : .25, bus, pan: -.3, bright: 1800 });
       if (full) s.pluck(bf * 1.5, { t: tb + 2 * spb, vel: .16, bus, pan: .1, bright: 2200 });
       if (tr.ostinato && full) for (let k = 0; k < 8; k++) {

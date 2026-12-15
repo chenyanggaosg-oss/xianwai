@@ -405,10 +405,11 @@ class Game {
     const P = this.player;
     if (P.inv > 0 || this.respawnT > 0) return;
     if (P.shield > 0) { P.shield = 0; P.inv = .8; this.rippleBurst(true); return; }
-    this.hitStop = .11; this.flashT = .28; P.hurtT = .4;
+    this.hitStop = .2; this.flashT = .2; P.hurtT = .4;
     this.fx.splat(P.x, P.y - 30, 10, Math.sign(P.x - fromX || 1), [70, 24, 20], this.floorUnder(P.x, P.y - 30));
     P.hp--; P.inv = 1.4; P.vx = Math.sign(P.x - fromX || 1) * 320; P.vy = -420; P.onGround = false; P.ground = null;
-    SND.hurt(); this.shake = 9; this.fx.burst(P.x, P.y - 24, false, 8, [24, 21, 19]);
+    SND.hurt(); SND.snapHit(); this.shake = 9; this.fx.burst(P.x, P.y - 24, false, 8, [24, 21, 19]);
+    this.fx.crack(P.x, P.y - 32); this.hurtDark = .45; this.kick(Math.sign(P.x - fromX || 1) * -10, 4);
     if (P.hp <= 0) this.respawnT = 1.2;
   }
   doRespawn() {
@@ -459,7 +460,7 @@ class Game {
     if (this.guardian) { if (this.guardian.state === 'answer') useful = true; this.guardian.onNote(i); }
     for (const e of W.enemies) {
       if (e.dead || e.dying > 0 || Math.abs(e.x - P.x) > 380 || Math.abs(e.y - P.y) > 300) continue;
-      if (e.seq[e.prog] === i) { e.prog++; useful = true; e.hitT = .16; if (e.prog >= e.seq.length) this.purify(e); else { this.hitStop = Math.max(this.hitStop || 0, .03); this.fx.splat(e.x, e.y, 5, Math.sign(e.x - P.x), null, this.floorUnder(e.x, e.y)); } }
+      if (e.seq[e.prog] === i) { e.prog++; useful = true; e.hitT = .16; this.strikeFx(e, i, e.prog >= e.seq.length); if (e.prog >= e.seq.length) this.purify(e); else { this.hitStop = Math.max(this.hitStop || 0, .05); e.kb = Math.sign(e.x - P.x) * 320; this.fx.splat(e.x, e.y, 5, Math.sign(e.x - P.x), null, this.floorUnder(e.x, e.y)); } }
       else if (e.seq.length > 1) {
         // a wrong note mid-phrase enrages a larger wraith
         if (e.prog > 0 && e.state && e.state !== 'patrol') { e.rage = 2.6; e.cd = Math.min(e.cd || 0, .3); this.fx.ring(e.x, e.y, 60, [188, 56, 42], .6, 2); }
@@ -586,12 +587,24 @@ class Game {
     for (let k = 0; k < n; k++) this.stains.push({ x: x + rr(Math.random, -46, 46), y: gy + rr(Math.random, -1, 2), r: rr(Math.random, 3, 9), age: 0, life: rr(Math.random, 5, 9) });
     if (this.stains.length > 80) this.stains.splice(0, this.stains.length - 80);
   }
+  // every landed note is seen, heard and felt: a stroke from the qin, a slash, a kick of the camera
+  strikeFx(e, i, final) {
+    const P = this.player, sx = P.x + P.facing * 12, sy = P.y - 46, ang = Math.atan2(e.y - sy, e.x - sx);
+    const col = this.world.bloom > .5 ? MELODIES[MELODY_ORDER[Math.min(i, 3)]].color : null;
+    this.fx.bolt(sx, sy, e.x, e.y, col);
+    this.fx.slash(e.x, e.y, ang, final ? 96 : 66, col, final ? 3 : 2);
+    this.kick(Math.cos(ang) * (final ? 9 : 5), Math.sin(ang) * (final ? 9 : 5));
+    SND.impact(i, final);
+  }
+  kick(x, y) { this.kickX = (this.kickX || 0) + x; this.kickY = (this.kickY || 0) + y; }
   purify(e) {
     const big = e.seq.length > 1 || e.r > 20;
     this.hitStop = Math.max(this.hitStop || 0, big ? .09 : .05); this.shake = Math.max(this.shake, big ? 7 : 3);
     this.fx.splat(e.x, e.y, big ? 22 : 12, Math.sign(e.x - this.player.x), null, this.floorUnder(e.x, e.y));
     this.stain(e.x, e.y, big ? 8 : 4);
     e.dying = .01; SND.purify(e.seq[e.seq.length - 1]);
+    this.fx.release(e.x, e.y, this.world.bloom > .5, MELODIES[MELODY_ORDER[Math.min(e.seq[e.seq.length - 1], 3)]].color);
+    this.fx.ring(e.x, e.y, big ? 150 : 90, null, .45, big ? 6 : 4);
     this.fx.burst(e.x, e.y, this.world.bloom > .5, e.seq.length > 1 ? 26 : 16);
     if (e.boss && this.boss) { this.boss.purified++; this.boss.shield = Math.max(0, 1 - this.boss.purified / 6); }
   }
@@ -698,6 +711,8 @@ class Game {
     tx = clamp(tx, x0, x1); ty = clamp(ty, 0, W.h - VH);
     c.x += (tx - c.x) * Math.min(1, dt * 4.5); c.y += (ty - c.y) * Math.min(1, dt * (fallLook > 0 ? 5 : 3.2));
     this.shake = Math.max(0, this.shake - dt * 20);
+    if (SND.music && this.state === 'play') SND.music.setCombat(this.inCombat() ? 1 : 0);
+    const kd = Math.exp(-dt * 14); this.kickX = (this.kickX || 0) * kd; this.kickY = (this.kickY || 0) * kd; if (this.hurtDark > 0) this.hurtDark -= dt;
   }
 
   // ---------- menus ----------
@@ -900,7 +915,7 @@ class Game {
     this.ensureGfx();
     const W = this.world, T = W.T, P = this.player, t = this.t;
     const sx = (Math.random() - .5) * this.shake, sy = (Math.random() - .5) * this.shake;
-    const cam = { x: this.cam.x + sx, y: this.cam.y + sy };
+    const cam = { x: this.cam.x + sx + (this.kickX || 0), y: this.cam.y + sy + (this.kickY || 0) };
     const bloom = W.bloom, gI = W.gfxInk, gC = W.gfxColor;
     // sky
     ctx.drawImage(this.paper, 0, 0, VW, VH);
@@ -977,6 +992,11 @@ class Game {
     if (W.moonT > 0) { ctx.fillStyle = `rgba(220,230,255,${.08 * Math.min(1, W.moonT)})`; ctx.fillRect(0, 0, VW, VH); }
     ctx.drawImage(this.vignette, 0, 0, VW, VH);
     if (this.flashT > 0) { ctx.fillStyle = `rgba(255,250,240,${Math.min(.5, this.flashT * 1.6)})`; ctx.fillRect(0, 0, VW, VH); }
+    if (this.hurtDark > 0 && this.player) {
+      const k = Math.min(1, this.hurtDark / .3), px = this.player.x - this.cam.x, py = this.player.y - 30 - this.cam.y;
+      const g = ctx.createRadialGradient(px, py, 40, px, py, 520); g.addColorStop(0, 'rgba(16,8,6,0)'); g.addColorStop(1, `rgba(16,8,6,${.72 * k})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+    }
     if (P.hp === 1 && this.respawnT <= 0) {
       const a = .2 + .12 * Math.sin(t * 5.5), g = ctx.createRadialGradient(VW / 2, VH / 2, VH * .4, VW / 2, VH / 2, VH * .95);
       g.addColorStop(0, 'rgba(120,20,16,0)'); g.addColorStop(1, `rgba(120,20,16,${a})`); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);

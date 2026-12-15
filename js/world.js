@@ -394,6 +394,7 @@ class World {
     for (const e of this.enemies) {
       if (e.dead) continue;
       if (e.hitT > 0) e.hitT -= dt;
+      if (e.kb) { e.x += e.kb * dt; if (e.x0 !== undefined && !e.guard) e.x0 += e.kb * dt * .3; e.kb *= Math.exp(-dt * 11); if (Math.abs(e.kb) < 6) e.kb = 0; }
       if (e.dying > 0) { e.dying += dt * 1.6; if (e.dying >= 1) e.dead = true; continue; }
       const ox = e.x;
       if (e.type === 'crow') this.updateCrow(e, dt, P);

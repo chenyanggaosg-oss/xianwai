@@ -112,7 +112,13 @@ class Guardian {
   onNote(i) {
     if (this.state !== 'answer') return;
     const c = this.call;
-    if (c.seq[c.i] === i) { c.i++; if (c.i >= c.seq.length) this.strike(); }
+    if (c.seq[c.i] === i) {
+      c.i++; const [hx, hy] = this.hitCircle(), P = this.P, last = c.i >= c.seq.length;
+      this.g.fx.bolt(P.x + P.facing * 12, P.y - 46, hx, hy, this.g.world.bloom > .5 ? MELODIES[MELODY_ORDER[Math.min(i, 3)]].color : null);
+      this.g.fx.slash(hx, hy, Math.atan2(hy - P.y + 46, hx - P.x), last ? 140 : 80, null, last ? 3 : 2); SND.impact(i, last); this.g.hitStop = Math.max(this.g.hitStop || 0, last ? .16 : .04);
+      this.flash = Math.max(this.flash || 0, .5);
+      if (last) this.strike();
+    }
     else this.miss();
   }
   strike() {

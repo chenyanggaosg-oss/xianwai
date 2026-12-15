@@ -80,7 +80,7 @@ class Game {
   constructor(canvas) {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
     this.input = new Input(); this.fx = new FX();
-    this.save = loadSave(); LANG = this.save.settings.lang;
+    this.save = loadSave(); LANG = this.save.settings.lang; if (this.save.settings.flat) SETTINGS3D.off = true;
     this.state = 'boot'; this.t = 0; this.cam = { x: 0, y: 0 }; this.shake = 0; this.fade = 1; this.fadeTarget = 0;
     this.menuStack = []; this.noteBuf = []; this.noteFlash = [0, 0, 0, 0, 0]; this.toasts = [];
     this.paper = makePaper(VW, VH); this.vignette = makeVignette(VW, VH);
@@ -726,6 +726,7 @@ class Game {
       ['music', null, d => { s.music = clamp(Math.round((s.music + d * .1) * 10) / 10, 0, 1); SND.setVolumes(s.music, s.sfx); }],
       ['sfx', null, d => { s.sfx = clamp(Math.round((s.sfx + d * .1) * 10) / 10, 0, 1); SND.setVolumes(s.music, s.sfx); SND.playNote(2); }],
       ['fullscreen', () => this.setFullscreen(!s.full), () => this.setFullscreen(!s.full)],
+      ['hero3d', () => { s.flat = !s.flat; SETTINGS3D.off = s.flat; }, () => { s.flat = !s.flat; SETTINGS3D.off = s.flat; }],
       ['language', () => this.setLang(LANG === 'zh' ? 'en' : 'zh'), () => this.setLang(LANG === 'zh' ? 'en' : 'zh')],
       ['back', () => { this.persist(); this.closeMenu(); }]];
     return [];
@@ -1204,6 +1205,7 @@ class Game {
       if (m.type === 'settings') {
         if (k === 'music' || k === 'sfx') { const v = s[k]; label += '   ' + '◀ ' + '▮'.repeat(Math.round(v * 10)) + '▯'.repeat(10 - Math.round(v * 10)) + ' ▶'; }
         if (k === 'fullscreen') label += '   ' + tr(s.full ? STR.on : STR.off);
+        if (k === 'hero3d') label += '   ' + (s.flat ? '2D' : '3D');
         if (k === 'language') label += '   ' + (LANG === 'zh' ? '中文' : 'English');
       }
       ctx.fillText(label, VW / 2, cy);

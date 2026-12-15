@@ -55,6 +55,8 @@ On phones and tablets the game runs in landscape (a rotate prompt shows in portr
 ```
 index.html          entry
 css/fonts.css       embedded, subset fonts (Ma Shan Zheng + LXGW WenKai, SIL OFL 1.1)
+js/vendor/three.min.js  three.js r159 (MIT, see js/vendor/THREE_LICENSE.txt) — renders the 3D heroine
+js/hero3d.js        3D heroine: toon meshes + ink outline, driven by the HeroRig skeleton and cloth
 js/util.js          math, RNG, noise
 js/i18n.js          all text: UI, dialogue, lore, credits (zh / en)
 js/audio.js         qin / xiao / bell synthesis, ambience, music sequencer

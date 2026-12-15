@@ -26,6 +26,7 @@ const STR = {
   music: { zh: '音乐', en: 'Music' },
   sfx: { zh: '音效', en: 'Sound' },
   fullscreen: { zh: '全屏', en: 'Fullscreen' },
+  hero3d: { zh: '角色模型', en: 'Character model' },
   language: { zh: '语言', en: 'Language' },
   back: { zh: '返回', en: 'Back' },
   on: { zh: '开', en: 'On' }, off: { zh: '关', en: 'Off' },
@@ -245,6 +246,7 @@ const CREDITS = [
   [{ zh: '一切声音皆为程序合成之古琴与箫', en: 'Every sound is a synthesized qin and xiao' }, ''],
   ['', ''],
   [{ zh: '字体', en: 'Fonts' }, 'Ma Shan Zheng · LXGW WenKai (SIL OFL 1.1)'],
+  [{ zh: '三维渲染', en: '3D rendering' }, 'three.js (MIT License)'],
   ['', ''],
   [{ zh: '谢谢你听完这首曲子', en: 'Thank you for listening to the end' }, ''],
 ];

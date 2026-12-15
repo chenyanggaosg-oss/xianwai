@@ -526,7 +526,8 @@ function drawPlayer(ctx, p, t) {
   if (p.inv > 0 && !hurt && Math.floor(p.inv * 14) % 2 === 0) ctx.globalAlpha = .5;
   // Gale Step afterimages
   if (p.dashT > 0) for (let k = 3; k >= 1; k--) { ctx.save(); ctx.globalAlpha = .12 * k; ctx.translate(x - p.dashDir * k * 22, y); ctx.scale(S * p.dashDir, S); blob(ctx, 0, -22, 11, 20, 'rgba(96,150,110,1)'); ctx.restore(); }
-  if (p.rig) { p.rig.draw(ctx, p, t); ctx.globalAlpha = 1; return; }
+  if (p.rig && !(typeof Hero3D !== "undefined" && !SETTINGS3D.off && Hero3D.draw(ctx, p, t))) p.rig.draw(ctx, p, t);
+  if (p.rig) { ctx.globalAlpha = 1; return; }
   // ribbon (world space)
   const rb = p.ribbon;
   if (rb) { brush(ctx, rb.map(q => [q.x, q.y]), 6, rgba(PAL.vermil, .95), 0, 1, .1); brush(ctx, rb.slice(0, 5).map(q => [q.x, q.y + 1]), 2, 'rgba(120,30,24,.5)', 0, 1, .1); }

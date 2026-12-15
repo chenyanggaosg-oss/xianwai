@@ -328,6 +328,7 @@ class Game {
     W.cps.forEach((c, i) => {
       if (!c.lit && Math.abs(P.x - c.x) < 46 && Math.abs(P.y - c.y) < 90) {
         c.lit = true; this.activeCp = i; SND.checkpoint(); this.fx.ring(c.x, c.y - 44, 80, [255, 190, 100], 1.2, 3);
+        if (!this.save.cpTip && i > 0) { this.save.cpTip = 1; this.toast(tr(STR.cpTip)); }
         if (this.chapter >= this.save.chapter) { this.save.chapter = this.chapter; this.save.cp = i; this.persist(); }
       } else if (c.lit && i > this.activeCp && Math.abs(P.x - c.x) < 46) this.activeCp = i;
     });

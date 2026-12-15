@@ -265,7 +265,8 @@ function buildLevels() {
     L.wisp(420, 545, 2).shade(1320, 540, [4, 1, 3]).wisp(1800, 290, 0, 100).crow(2800, 380, [0, 4]).shade(3800, 540, [2, 3, 1]).crow(4350, 170, [1, 3]);
     L.cp(120, 600).cp(1160, 600).cp(1560, 340).cp(2520, 600).cp(3600, 600).cp(4140, 330);
     L.folk('fisher', 2700, 600, 'finFisher', 'finFisher').folk('crane', 3800, 600, 'finCrane', 'finCrane').folk('monk', 4250, 330, 'finMonk', 'finMonk');
-    L.trig(2480, 'finWalk');
+    L.trig(2480, 'finWalk').trig(560, 'finBridge');
+    L.deco('bridgeArch', 900, 600, 1, 1);
     L.deco('pavilion', 5840, 600, 1.35, 1);
     L.arena = { x0: 5200, x1: 6480, trigger: 5320 };
     add(L, 4, 0);

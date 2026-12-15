@@ -4,10 +4,11 @@
 // Loop: it attacks while guarded → A-Yin plays the chapter's melody to expose it → it sings a
 // phrase → A-Yin answers the phrase → it is struck. Three strikes (phrases of 3, 4 and 5 notes).
 const GUARD = {
-  carp: { melody: 'water', name: { zh: '墨鲤', en: 'Ink Carp' } },
-  kite: { melody: 'wind', name: { zh: '墨鸢', en: 'Ink Kite' } },
-  lion: { melody: 'mountain', name: { zh: '石狻', en: 'Stone Lion' } },
-  wolf: { melody: 'moon', name: { zh: '雪狼', en: 'Snow Wolf' } },
+  // each guardian is one stage of Yunsou's grief, given the shape of a memory
+  carp: { melody: 'water', name: { zh: '墨鲤', en: 'Ink Carp' }, title: { zh: '不信', en: 'Denial' } },
+  kite: { melody: 'wind', name: { zh: '墨鸢', en: 'Ink Kite' }, title: { zh: '不甘', en: 'Anger' } },
+  lion: { melody: 'mountain', name: { zh: '石狻', en: 'Stone Lion' }, title: { zh: '不舍', en: 'Bargaining' } },
+  wolf: { melody: 'moon', name: { zh: '雪狼', en: 'Snow Wolf' }, title: { zh: '不醒', en: 'Despair' } },
 };
 
 class Guardian {
@@ -128,6 +129,7 @@ class Guardian {
   }
   defeat() {
     const g = this.g; this.done = true; this.state = 'talk';
+    if (this.kind === 'lion') setTimeout(() => SND.bell(noteFreq('C3'), { vel: .22, decay: 8 }), 600);   // the 108th strike
     this.W.enemies.forEach(e => { if (e.guard && !e.dead && e.dying <= 0) g.purify(e); });
     this.drops.length = 0; this.waves.length = 0;
     g.say('g_' + this.kind + '_end', () => g.guardianDone(this));
@@ -305,7 +307,7 @@ class Guardian {
   drawHUD(ctx) {
     const x = VW / 2, y = 34;
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = BF(24); ctx.fillStyle = ink(.85); ctx.fillText(tr(this.cfg.name), x, y);
+    ctx.font = BF(24); ctx.fillStyle = ink(.85); ctx.fillText(tr(this.cfg.name) + (this.cfg.title ? (LANG === 'zh' ? ' · ' : ' — ') + tr(this.cfg.title) : ''), x, y);
     for (let i = 0; i < this.maxHp; i++) { const on = i < this.hp; brush(ctx, [[x - 46 + i * 46, y + 26], [x - 22 + i * 46, y + 24]], on ? 6 : 3, on ? rgba(PAL.vermil, .9) : ink(.25), .2, .2); }
     ctx.restore();
   }

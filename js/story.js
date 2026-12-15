@@ -27,13 +27,13 @@ Object.assign(DIALOG, {
   ferryPre: [
     L('ferryman', '过潭？难喽。潭里睡着一尾墨鲤，谁靠近就扑谁。', 'Cross the pool? Not easily. An ink carp sleeps down there, and it lunges at anyone who comes near.'),
     L('ferryman', '它原本只是尾黑鲤。琴师每天清早来喂它半块米糕。琴师走后，它就再没浮上来过。', 'It used to be just a black carp. Every morning the qin player fed it half a rice cake. After he was gone, it never surfaced again.'),
-    L('ferryman', '你身上有琴味儿……兴许它肯听你的。这页纸，是琴师那年落在我船上的。', 'You smell of the qin… maybe it will listen to you. This page — he left it on my boat, that year.'),
+    L('ferryman', '你身上有琴味儿……兴许它肯听你的。这片纸，是那年随着烟飘到我船上的，边都烧焦了。', 'You smell of the qin… maybe it will listen to you. This scrap drifted onto my boat with the smoke that year. Its edges are burned.'),
   ],
   ferryAgain: [L('ferryman', '潭水涨起来的时候，它总要浮上来透口气。', 'Whenever the pool rises, it has to come up for air.')],
   woodPre: [
     L('woodcutter', '砍柴的不砍桐木，这是规矩。', 'Woodcutters don’t cut paulownia. That’s the rule.'),
     L('woodcutter', '只有一回，雷劈了山顶那棵老桐，琴师求我把烧焦的那段给他。', 'Only once — lightning struck the old paulownia on the peak, and the qin player begged me for the scorched piece.'),
-    L('woodcutter', '他抱着那块黑木头，笑得跟孩子一样。这片纸，是那天他落下的。', 'He hugged that black log and laughed like a child. He dropped this page that day.'),
+    L('woodcutter', '他抱着那块黑木头，笑得跟孩子一样。……这片纸，是前些年从山上飘下来的，烧得只剩一角。', 'He hugged that black log and laughed like a child. …This scrap blew down from the mountain a few years back. Only a corner is left.'),
   ],
   woodAgain: [L('woodcutter', '风从竹梢过的时候，你仔细听——像不像有人在调弦？', 'When the wind runs over the bamboo tops, listen closely — doesn’t it sound like someone tuning a string?')],
   kitePre: [
@@ -59,7 +59,10 @@ Object.assign(DIALOG, {
     L('lantern', '那年冬天，有个老画师背着画箱走到桥头，站了好久，又回来了。', 'That winter an old painter walked to the bridge with his paint box, stood there a long time, and came back.'),
     L('lantern', '他说：“雪太大了，等雪停了再去。”……这页纸，是他落在我店里的。', 'He said, “The snow is too heavy. I’ll go when it stops.” …He left this page at my inn.'),
   ],
-  lanternAgain: [L('lantern', '灯不能灭。万一有人回来，得看得见路。', 'The lamp mustn’t go out. If someone comes back, they need to see the road.')],
+  lanternAgain: [
+    L('lantern', '灯不能灭。万一有人回来，得看得见路。', 'The lamp mustn’t go out. If someone comes back, they need to see the road.'),
+    L('lantern', '画里一路上的石灯，也是他添的。你走累了、走迷了，就回灯下歇一歇。', 'He painted the stone lamps all along the road in there, too. If you get tired or lost, go back and rest beneath one.'),
+  ],
   hunterPre: [
     L('hunter', '湖上有狼。雪狼。它不咬人，只是一直跟着你，让你冷。', 'There’s a wolf on the lake. A snow wolf. It doesn’t bite. It just follows you, and makes you cold.'),
     L('hunter', '那年的雪下了九天。第十天放晴，山上就传来了琴师的死讯——就在前一夜。', 'That year it snowed for nine days. On the tenth it cleared, and word came down the mountain that the qin player had died — the night before.'),
@@ -88,6 +91,7 @@ Object.assign(DIALOG, {
   g_kite_intro: [
     L('narr', '竹海尽头，一只巨大的墨鸢拖着无数断线，在风里盘旋。', 'At the end of the bamboo sea, a vast ink kite circles in the wind, trailing countless broken strings.'),
     L('kite', '线断了。线断了。线断了。', 'The string broke. The string broke. The string broke.'),
+    L('kite', '是他先松的手！凭什么要我落地！', 'He let go first! Why should I be the one to come down!'),
     L('kite', '你也是来剪我的线的吗？', 'Have you come to cut my string too?'),
   ],
   g_kite_mid: [
@@ -101,15 +105,18 @@ Object.assign(DIALOG, {
   g_lion_intro: [
     L('narr', '钟楼前，守门的石狻睁开了眼睛。', 'Before the bell tower, the stone lion that guards the gate opens its eyes.'),
     L('lion', '站住。', 'Halt.'),
-    L('lion', '他们都让他放下。我偏不放。', 'They all told him to let go. I refuse.'),
+    L('lion', '钟只响了一百零七下。只要第一百零八下不响，他就还在来的路上。', 'The bell has rung only a hundred and seven times. As long as the hundred and eighth never sounds, he is still on his way.'),
+    L('lion', '谁也别想上钟楼。', 'No one goes up to that bell.'),
   ],
   g_lion_mid: [
     L('lion', '这道裂痕，是他亲手打的。', 'He made this crack with his own fist.'),
-    L('lion', '打完，他抱着我哭了一整夜。', 'Afterward he held me and wept all night.'),
+    L('lion', '打完，他抱着我哭了一整夜，说：“拿什么换都行，只要再让我数一遍。”', 'Afterward he held me and wept all night. “I’d give anything,” he said, “to count them once more.”'),
   ],
   g_lion_end: [
     L('lion', '……放下，原来不是忘记。', '…So letting go is not the same as forgetting.'),
-    L('narr', '石狻伏下身。额上的裂纹里，长出了一棵小小的草。', 'The lion lies down. From the crack in its brow, a tiny blade of grass begins to grow.'),
+    L('narr', '石狻伏下身。钟楼上，第一百零八下钟声，终于响了。', 'The lion lies down. Up in the tower, the hundred and eighth strike of the bell rings out at last.'),
+    L('memory', '“……你来了。”', '“…You came.”'),
+    L('narr', '石狻额上的裂纹里，长出了一棵小小的草。', 'From the crack in the lion’s brow, a tiny blade of grass begins to grow.'),
   ],
   g_wolf_intro: [
     L('narr', '冰面上，一行狼迹无声地延伸过来，却看不见狼。', 'Across the ice, a line of wolf tracks comes toward you without a sound — but there is no wolf.'),
@@ -131,6 +138,7 @@ Object.assign(DIALOG, {
   b2Tower: [L('narr', '钟楼的门，要用钟声去开。', 'The doors of the bell tower open only to bells.')],
   b3Lake: [L('narr', '湖冰之下，似乎有什么在跟着你。', 'Beneath the lake ice, something seems to be following you.')],
   finWalk: [L('narr', '空亭就在前面。四季的路，最后都通到这里。', 'The empty pavilion lies ahead. Every road of the four seasons ends here.')],
+  finBridge: [L('narr', '桥。那年冬天，有人走到这里，又回去了。', 'A bridge. One winter, someone walked this far, and turned back.'), L('narr', '这一次，雪停了。', 'This time, the snow has stopped.')],
   stringTip: [L('narr', '空中横着一根若有若无的琴弦。弹出它标着的音，它便能踏足片刻。', 'A barely visible string stretches across the air. Play the note it bears, and for a moment it will hold your weight.')],
   bellTip: [L('narr', '几口钟各自刻着一个音。要赶在第一口钟的余音散尽之前，把它们全部敲响。', 'Each bell bears a note. Ring them all before the first one falls silent.')],
 });
@@ -161,7 +169,7 @@ PAGES.push(
   { zh: '那年除夕，两人一起撞钟。枯桐说：“一百零八下，烦恼尽消。”云叟数到一百零七，笑得撞不下去。', en: 'One New Year’s Eve they rang the bell together. “A hundred and eight strikes, and every sorrow is gone,” said Kutong. Yunsou reached one hundred and seven and laughed too hard to go on.' },
   { zh: '最后那个冬天，云叟背着画箱走到桥头，站了很久，又回来了。“雪太大了，”他说，“等雪停了再去。”', en: 'That last winter, Yunsou walked to the bridge with his paint box, stood a long time, and turned back. “The snow is too heavy,” he said. “I’ll go when it stops.”' },
   { zh: '雪下了九天。第十天放晴的时候，山上传来消息：琴师走了，就在前一夜。', en: 'It snowed for nine days. When it cleared on the tenth, word came down the mountain: the qin player was gone. He had died the night before.' },
-  { zh: '枯桐最后的信，只有七个字：“雪停了，你就来。”信纸角上画着一朵歪歪扭扭的梅花。', en: 'Kutong’s last letter held seven characters: “When the snow stops, come.” In the corner of the paper he had drawn a lopsided plum blossom.' },
+  { zh: '枯桐最后的信，只有六个字：“雪停了，你就来。”信纸角上画着一朵歪歪扭扭的梅花。', en: 'Kutong’s last letter held six characters: “When the snow stops, come.” In the corner of the paper he had drawn a lopsided plum blossom.' },
   { zh: '枯桐说：“我弹琴的时候，其实什么都没想。我只是在等你那一笔落下来。”', en: 'Kutong said, “When I play, I’m not thinking about anything. I’m only waiting for your brush to come down.”' },
   { zh: '云叟烧画那天，烧到最后一幅，手停住了。那是一座空亭，亭中无人。他把它卷起来，藏进了箱底。', en: 'The day Yunsou burned his paintings, his hand stopped at the last one: an empty pavilion with no one in it. He rolled it up and hid it at the bottom of a chest.' },
   { zh: '那座空亭，就是这卷《弦外山河图》的最后一段。他一直没想好，亭中该画谁。', en: 'That empty pavilion is the last section of this very scroll. He never decided whom to paint inside it.' },
@@ -189,13 +197,14 @@ const INTERLUDES = [
     { zh: '画外，秋风。', en: 'Outside the painting: the autumn wind.' },
     { zh: '云叟上了山，在寺门前的石狮旁坐了一整天。', en: 'Yunsou climbed the mountain and sat beside the stone lion at the temple gate all day.' },
     { zh: '他摸着石狮额上的裂痕：“那年，是我打的。”', en: 'He touched the crack on its brow. “I did that, that year.”' },
+    { zh: '黄昏，他撞响了那口钟。只一下——第一百零八下。', en: 'At dusk he rang the bell. Just once — the hundred and eighth.' },
     { zh: '下山时，他对扫叶的小沙弥说了一声“谢谢”。', en: 'On the way down, he said “thank you” to the little novice sweeping the leaves.' },
   ],
   [
     { zh: '画外，大雪。', en: 'Outside the painting: heavy snow.' },
     { zh: '枯桐最后的信上只有一句：“雪停了，你就来。”', en: 'Kutong’s last letter held a single line: “When the snow stops, come.”' },
     { zh: '那一年，云叟一直在等雪停。', en: 'That year, Yunsou waited for the snow to stop.' },
-    { zh: '这一次，他提起灯，走进了雪里。', en: 'This time, he lifted his lantern and walked out into the snow.' },
+    { zh: '这一次，他没有等。雪还在下，他提起灯，走进了雪里。', en: 'This time he did not wait. With the snow still falling, he lifted his lantern and walked out into it.' },
   ],
 ];
 
@@ -224,6 +233,7 @@ Object.assign(STR, {
   skillLocked: { zh: '平息一位守卫后习得', en: 'Learned by calming a guardian' },
   echoBonus: { zh: '余音绕梁：技法回复加快', en: 'Lingering Echo: techniques recover faster' },
   newSkill: { zh: '习得技法', en: 'Technique learned' },
+  cpTip: { zh: '石灯亮了——若心弦断尽，你会回到灯下', en: 'The stone lamp is lit — if your heartstrings give out, you will return here' },
 });
 Object.assign(SIGNS, {
   skill: { zh: '快速弹 宫宫商，拨出音波\n墨灵会追你；乱弹会断弦', en: 'Play 宫宫商 quickly to send a sound wave\nWisps will chase you; wild playing snaps a string' },

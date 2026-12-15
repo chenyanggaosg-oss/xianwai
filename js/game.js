@@ -244,7 +244,7 @@ class Game {
     W.npcs.forEach(n => { if (n.melody && this.save.melodies.includes(n.melody)) { n.met = true; n.awake = true; } });
     W.triggers.forEach(t => { if (cp > 0 && W.cps[cp] && t.x < W.cps[cp].x) t.done = true; });
     this.fadeTarget = 0; this.bloomTarget = null;
-    this.fx.clear(); this.noteBuf = []; this.script = null; this.scriptBusy = false; this.dialog = null; this.teach = null; this.banner = null; this.boss = null; this.guardian = null; this.pageView = null; this.exiting = false; this.respawnT = 0;
+    this.fx.clear(); this.noteBuf = []; this.skillCd = {}; this.dis = 0; this.snapT = 0; this.waveFx = []; this.script = null; this.scriptBusy = false; this.dialog = null; this.teach = null; this.banner = null; this.boss = null; this.guardian = null; this.pageView = null; this.exiting = false; this.respawnT = 0;
     this.snapCam();
   }
   startLevelAudio() {
@@ -271,13 +271,14 @@ class Game {
     if (this.boss) this.boss.update(dt);
     if (this.guardian) this.guardian.update(dt);
     this.interactions(dt, inp);
+    this.updateSkills(dt);
     if (this.respawnT > 0) {
       const before = this.respawnT; this.respawnT -= dt;
       if (before > .6 && this.respawnT <= .6) this.doRespawn();
       this.fade = this.respawnT > .6 ? clamp((1.2 - this.respawnT) / .5, 0, 1) : clamp(this.respawnT / .6, 0, 1);
       this.fadeTarget = this.fade;
     }
-    if (this.banner) { this.banner.t += dt; if (this.banner.t > 2.4) this.banner = null; }
+    if (this.banner) { this.banner.t += dt; if (this.banner.t > (this.banner.learned && this.banner.skill ? 3.6 : 2.4)) this.banner = null; }
     const target = this.bloomTarget ?? (W.bloom);
     if (W.bloom < target) { W.bloom = Math.min(target, W.bloom + dt * .35); if (W.bloom >= 1 && W.gfxColor) W.freeSet(false); }
     if (this.scriptWait > 0) this.scriptWait -= dt;
@@ -356,8 +357,11 @@ class Game {
   }
   guardianDone(G) {
     const W = this.world; W.walls = []; this.guardian = G;
-    const idx = this.chapter;
+    const idx = this.chapter, had = this.knownSkills();
     if (!this.save.guardians.includes(idx)) this.save.guardians.push(idx);
+    const gained = this.knownSkills().find(k => !had.includes(k));
+    if (gained) setTimeout(() => { if (this.state === 'play') { this.banner = { kind: gained, t: 0, learned: true, skill: true }; SND.success(); } }, 900);
+    else if (idx === 7) setTimeout(() => this.toast(tr(STR.echoBonus)), 1500);
     this.achieve(['ACH_G1', 'ACH_G2', 'ACH_G3', 'ACH_G4'][LEVELS[idx].chapter]);
     this.persist(); SND.music?.play(LEVELS[idx].music, 1);
     this.bloomTarget = 1;
@@ -370,6 +374,7 @@ class Game {
   hurt(fromX) {
     const P = this.player;
     if (P.inv > 0 || this.respawnT > 0) return;
+    if (P.shield > 0) { P.shield = 0; P.inv = .8; this.rippleBurst(true); return; }
     P.hp--; P.inv = 1.4; P.vx = Math.sign(P.x - fromX || 1) * 320; P.vy = -420; P.onGround = false; P.ground = null;
     SND.hurt(); this.shake = 9; this.fx.burst(P.x, P.y - 24, false, 8, [24, 21, 19]);
     if (P.hp <= 0) this.respawnT = 1.2;
@@ -384,6 +389,8 @@ class Game {
       W.enemies.forEach(e => { if (e.guard) e.dead = true; });
     }
     else { const c = W.cps[this.activeCp] || { x: W.def.start[0] - 30, y: W.def.start[1] }; x = c.x + 30; y = c.y; }
+    W.enemies.forEach(e => { if (e.type !== 'crow' && e.state && e.state !== 'patrol') { e.state = 'return'; e.st = 0; } e.rage = 0; });
+    this.dis = 0; this.snapT = 0; P.shield = 0; P.dashT = 0;
     P.x = x; P.y = y; P.vx = P.vy = 0; P.hp = 5; P.inv = 1.2; P.ground = null; P.ribbon.forEach(q => { q.x = q.px = x; q.y = q.py = y - 46; });
     this.snapCam();
   }
@@ -409,21 +416,28 @@ class Game {
   // ---------- notes & melodies ----------
   onNote(i) {
     const W = this.world, P = this.player;
+    if (this.snapT > 0) { SND.noiseHit({ f0: 220, f1: 120, dur: .12, vel: .12 }); this.noteFlash[i] = .4; return; }
+    const prevT = this.noteBuf.length ? this.noteBuf[this.noteBuf.length - 1].t : -9;
+    let useful = false;
     SND.playNote(i); P.playT = .3; this.noteFlash[i] = 1;
     this.fx.glyph(P.x + P.facing * 10, P.y - 64, i); this.fx.ring(P.x, P.y - 24, 90, W.bloom > .5 ? MELODIES[MELODY_ORDER[Math.min(i, 3)]].color : null, .8, 2);
     this.achieve('ACH_FIRST_NOTE');
     if (this.teach) { this.teachNote(i); return; }
-    if (this.boss) this.boss.onNote(i);
-    if (this.guardian) this.guardian.onNote(i);
+    if (this.boss) { this.boss.onNote(i); useful = true; }
+    if (this.guardian) { if (this.guardian.state === 'answer') useful = true; this.guardian.onNote(i); }
     for (const e of W.enemies) {
       if (e.dead || e.dying > 0 || Math.abs(e.x - P.x) > 380 || Math.abs(e.y - P.y) > 300) continue;
-      if (e.seq[e.prog] === i) { e.prog++; if (e.prog >= e.seq.length) this.purify(e); }
-      else if (e.seq.length > 1) e.prog = e.seq[0] === i ? 1 : 0;
+      if (e.seq[e.prog] === i) { e.prog++; useful = true; if (e.prog >= e.seq.length) this.purify(e); }
+      else if (e.seq.length > 1) {
+        // a wrong note mid-phrase enrages a larger wraith
+        if (e.prog > 0 && e.state && e.state !== 'patrol') { e.rage = 2.6; e.cd = Math.min(e.cd || 0, .3); this.fx.ring(e.x, e.y, 60, [188, 56, 42], .6, 2); }
+        e.prog = e.seq[0] === i ? 1 : 0;
+      }
     }
     for (const s of W.steles) {
       if (s.solved || !s.near) continue;
       if (s.seq[s.progress] === i) {
-        s.progress++;
+        s.progress++; useful = true;
         if (s.progress >= s.seq.length) { s.solved = true; const g = W.gates.find(q => q.id === s.gate); if (g) g.opening = true; SND.gate(); this.shake = 5; this.toast(tr(STR.gateOpen)); }
       } else s.progress = s.seq[0] === i ? 1 : 0;
     }
@@ -431,12 +445,12 @@ class Game {
       const cx = clamp(P.x, q.x, q.x + q.w);
       if (q.note === i && Math.abs(cx - P.x) < 420 && Math.abs(q.y - P.y) < 320) {
         if (q.on <= 0) { this.fx.ring(q.x + q.w / 2, q.y, q.w * .6, [200, 170, 110], .8, 2); }
-        q.on = 6.5;
+        q.on = 6.5; useful = true;
       }
     }
     for (const b of W.bells) {
       if (b.solved || b.note !== i || Math.hypot(b.x - P.x, (b.y - 70) - (P.y - 22)) > 260) continue;
-      b.lit = 11; b.swing = 1; SND.bell(PLAYER_NOTES[i] / 2, { vel: .2, decay: 5 }); this.fx.ring(b.x, b.y - 72, 70, [230, 190, 110], 1, 3);
+      b.lit = 11; b.swing = 1; useful = true; SND.bell(PLAYER_NOTES[i] / 2, { vel: .2, decay: 5 }); this.fx.ring(b.x, b.y - 72, 70, [230, 190, 110], 1, 3);
       const grp = W.bells.filter(q => q.gate === b.gate);
       if (grp.every(q => q.lit > 0)) {
         grp.forEach(q => { q.solved = true; q.lit = 1; });
@@ -449,12 +463,88 @@ class Game {
     this.noteBuf.push({ n: i, t: now }); if (this.noteBuf.length > 8) this.noteBuf.shift();
     if (this.boss && this.boss.phase === 2) return;
     if (this.guardian && (this.guardian.state === 'call' || this.guardian.state === 'answer')) { this.noteBuf = []; return; }
-    for (const m of this.save.melodies) {
-      const seq = MELODIES[m].seq, b = this.noteBuf;
-      if (b.length < seq.length) continue;
-      const tail = b.slice(-seq.length);
-      if (tail.every((x, k) => x.n === seq[k]) && tail[tail.length - 1].t - tail[0].t < 3.2) { this.cast(m); this.noteBuf = []; break; }
+    const b = this.noteBuf, tailOk = (seq, win) => { if (b.length < seq.length) return false; const tail = b.slice(-seq.length); return tail.every((x, k) => x.n === seq[k]) && tail[tail.length - 1].t - tail[0].t < win; };
+    for (const m of this.save.melodies) if (tailOk(MELODIES[m].seq, 3.2)) { this.cast(m); this.noteBuf = []; return; }
+    for (const k of this.knownSkills()) if (tailOk(SKILLS[k].seq, 1.8)) { this.castSkill(k); this.noteBuf = []; return; }
+    // part of a phrase being played (two or more notes that open a known melody or technique)?
+    const pats = [...this.save.melodies.map(m => MELODIES[m].seq), ...this.knownSkills().map(k => SKILLS[k].seq)];
+    for (let L = Math.min(3, b.length); L >= 2 && !useful; L--) {
+      const tail = b.slice(-L).map(x => x.n);
+      if (pats.some(p => p.length > L && tail.every((n, k) => p[k] === n))) useful = true;
     }
+    if (this.t - prevT > .8) useful = true;      // a deliberate single note is never punished
+    if (!useful && !this.boss && this.inCombat()) this.discord();
+  }
+  // ---------- techniques & discord ----------
+  knownSkills() { const g = this.save.guardians || []; return SKILL_ORDER.filter(k => SKILLS[k].from === null || g.includes(SKILLS[k].from)); }
+  inCombat() {
+    const W = this.world, P = this.player;
+    if (this.guardian && !this.guardian.done && (this.guardian.state === 'fight' || this.guardian.state === 'recover')) return true;
+    return W.enemies.some(e => !e.dead && e.dying <= 0 && Math.abs(e.x - P.x) < 620 && (e.type === 'crow' ? e.alert || e.state === 'dive' : e.state && e.state !== 'patrol' && e.state !== 'return'));
+  }
+  discord() {
+    const P = this.player;
+    this.dis = Math.min(3, this.dis + 1);
+    SND.tone(PLAYER_NOTES[0] * 1.06, { dur: .25, vel: .07, f1: PLAYER_NOTES[0] * .94, type: 'sawtooth' });
+    this.fx.ring(P.x, P.y - 24, 46, [120, 40, 30], .5, 2);
+    if (this.dis >= 2.5) {
+      this.dis = 0; this.snapT = 1.8; this.noteBuf = [];
+      SND.fail(); this.shake = 6; this.toast(tr(STR.snap));
+      this.fx.burst(P.x, P.y - 30, false, 10, [40, 30, 26]);
+      // the creatures hear it: everything close by rushes in
+      for (const e of this.world.enemies) if (!e.dead && e.dying <= 0 && Math.abs(e.x - P.x) < 520) { e.rage = 3; if (e.type === 'crow') e.cd = 0; else if (e.state === 'patrol' || e.state === 'return') { e.state = 'alert'; e.st = .4; } }
+    }
+  }
+  castSkill(k) {
+    const W = this.world, P = this.player, S = SKILLS[k];
+    if ((this.skillCd[k] || 0) > 0) { SND.noiseHit({ f0: 500, f1: 300, dur: .1, vel: .08 }); return; }
+    const mult = (this.save.guardians || []).includes(7) ? .7 : 1;
+    this.skillCd[k] = S.cd * mult; this.banner = { kind: k, t: .9, skill: true };
+    S.seq.forEach((n, j) => setTimeout(() => SND.pluck(PLAYER_NOTES[n] * 2, { vel: .25 }), j * 40));
+    if (k === 'pluck') {
+      this.waveFx.push({ x: P.x + P.facing * 20, y: P.y - 26, dir: P.facing, t: 0, hit: new Set() });
+      SND.noiseHit({ f0: 2400, f1: 600, dur: .35, vel: .14 });
+    } else if (k === 'ripple') {
+      P.shield = 5; this.rippleBurst(false);
+    } else if (k === 'gale') {
+      P.dashT = .24; P.dashDir = P.facing; P.inv = Math.max(P.inv, .34); P.windUsed = false;
+      this.fx.windGust(P.x, P.y); SND.noiseHit({ f0: 800, f1: 3000, dur: .3, vel: .16 });
+    } else if (k === 'quake') {
+      this.shake = 12; SND.boom();
+      for (let r = 0; r < 3; r++) this.fx.ring(P.x, P.y - 10, 140 + r * 90, S.color, 1 + r * .2, 4);
+      this.fx.dust(P.x, P.y, 14);
+      for (const e of W.enemies) {
+        if (e.dead || e.dying > 0 || Math.hypot(e.x - P.x, e.y - P.y) > 330) continue;
+        if (e.seq.length === 1 || e.type === 'crow') this.purify(e);
+        else { e.prog += 2; if (e.prog >= e.seq.length) this.purify(e); else { e.stun = 2.5; e.state = 'chase'; } }
+      }
+    }
+  }
+  rippleBurst(blocked) {
+    const W = this.world, P = this.player;
+    this.fx.ring(P.x, P.y - 24, 160, SKILLS.ripple.color, 1, 3); SND.harmonic(PLAYER_NOTES[4], { vel: .14, decay: 1.6 });
+    if (blocked) this.shake = 5;
+    for (const e of W.enemies) {
+      if (e.dead || e.dying > 0 || Math.hypot(e.x - P.x, e.y - P.y) > 200) continue;
+      const dir = Math.sign(e.x - P.x) || 1; e.x += dir * 140; if (e.type !== 'crow') { e.stun = 1.2; if (e.state === 'lunge' || e.state === 'windup') { e.state = 'chase'; e.cd = 2; } } else { e.state = 'back'; }
+    }
+  }
+  updateSkills(dt) {
+    const W = this.world, P = this.player;
+    for (const k in this.skillCd) this.skillCd[k] = Math.max(0, this.skillCd[k] - dt);
+    this.dis = Math.max(0, this.dis - dt * .45); if (this.snapT > 0) this.snapT -= dt;
+    if (P.shield > 0) P.shield -= dt;
+    for (let i = this.waveFx.length - 1; i >= 0; i--) {
+      const w = this.waveFx[i]; w.t += dt; w.x += w.dir * 900 * dt;
+      if (w.t > .62) { this.waveFx.splice(i, 1); continue; }
+      for (const e of W.enemies) {
+        if (e.dead || e.dying > 0 || w.hit.has(e) || Math.abs(e.x - w.x) > 34 + e.r || Math.abs(e.y - w.y) > 70) continue;
+        w.hit.add(e);
+        if (e.seq.length === 1 || e.type === 'crow') this.purify(e);
+        else { e.prog++; if (e.prog >= e.seq.length) this.purify(e); else { e.stun = 1.8; this.fx.ring(e.x, e.y, 50, SKILLS.pluck.color, .5, 2); } }
+      }
+    }
+    if (P.dashT > 0) for (const e of W.enemies) if (!e.dead && e.dying <= 0 && (e.seq.length === 1 || e.type === 'crow') && Math.hypot(e.x - P.x, e.y - (P.y - 22)) < e.r + 26) this.purify(e);
   }
   purify(e) {
     e.dying = .01; SND.purify(e.seq[e.seq.length - 1]);
@@ -601,7 +691,7 @@ class Game {
     if (inp.pressed('back') || inp.pressed('codex')) { this.closeMenu(); return; }
     if (inp.pressed('left')) { m.tab = (m.tab + 2) % 3; m.sel = 0; SND.ui(); }
     if (inp.pressed('right')) { m.tab = (m.tab + 1) % 3; m.sel = 0; SND.ui(); }
-    const n = [4, PAGES.length, LEVELS.length][m.tab], cols = 4;
+    const n = [4 + SKILL_ORDER.length, PAGES.length, LEVELS.length][m.tab], cols = 4;
     if (m.tab === 1) {
       if (inp.pressed('down')) m.sel = Math.min(n - 1, m.sel + cols); if (inp.pressed('up')) m.sel = Math.max(0, m.sel - cols);
       if (inp.pressed('interact') || inp.pressed('jump')) { }
@@ -624,7 +714,7 @@ class Game {
         const x = 120, y = 70, w = VW - 240, h = VH - 140, top = y + 120;
         if (!inBox(x - 16, y - 8, w + 32, h + 16)) { this.closeMenu(); return true; }
         for (let i = 0; i < 3; i++) { const tx = VW / 2 + (i - 1) * 200; if (inBox(tx - 95, y + 24, 190, 60)) { if (m.tab !== i) { m.tab = i; m.sel = 0; SND.ui(); } return true; } }
-        if (m.tab === 0) { for (let i = 0; i < 4; i++) if (inBox(x + 40, top + i * 100 - 45, w - 80, 92)) { m.sel = i; SND.ui(); return true; } }
+        if (m.tab === 0) { for (let i = 0; i < 4 + SKILL_ORDER.length; i++) if (inBox(x + 40, this.melRowY(top, i) - 24, w - 80, 48)) { m.sel = i; SND.ui(); return true; } }
         else if (m.tab === 1) { for (let i = 0; i < PAGES.length; i++) { const [cx, cy] = this.pageCell(x, top, i); if (inBox(cx - 58, cy - 27, 116, 54)) { m.sel = i; SND.ui(); return true; } } }
         else for (let i = 0; i < LEVELS.length; i++) if (inBox(x + 40, top + i * 46 - 22, w - 80, 46)) {
           if (m.sel === i) { const avail = i <= Math.min(LEVELS.length - 1, this.save.chapter); if (avail) { SND.uiOk(); this.menuStack = []; this.showCard(i, 0); } else SND.fail(); }
@@ -820,7 +910,9 @@ class Game {
     W.enemies.forEach(e => !e.dead && vis(e) && drawEnemy(ctx, e, t));
     if (this.boss) this.boss.draw(ctx, t);
     if (this.guardian) this.guardian.draw(ctx, t);
+    if (P.shield > 0) drawShield(ctx, P, t);
     drawPlayer(ctx, P, t);
+    this.waveFx.forEach(w => drawSoundWave(ctx, w));
     W.waters.forEach(w => vis(w) && drawWater(ctx, w, t, col, x0, x1, W.theme));
     W.lotus.forEach(l => vis(l) && drawLotus(ctx, l.cx, l.y + 3, l.w, t, col, W.theme === 'winter', l.flower));
     W.fogs.forEach(f => vis(f) && drawFog(ctx, f, t));
@@ -911,12 +1003,33 @@ class Game {
       ctx.fillText(tr(MELODIES[m].name), VW - 140, y);
       MELODIES[m].seq.forEach((n, k) => { ctx.font = '17px XWBrush'; ctx.fillStyle = ink(.65); ctx.fillText(NOTE_GLYPH[n], VW - 108 + k * 22 + 11, y + 1); });
     });
+    // techniques (three-note phrases) with cooldown
+    const nm = MELODY_ORDER.filter(m => this.save.melodies.includes(m)).length;
+    this.knownSkills().forEach((k, i) => {
+      const S = SKILLS[k], y = 38 + nm * 34 + 10 + i * 28, cd = this.skillCd[k] || 0, ready = cd <= 0;
+      const hl = this.banner && this.banner.kind === k ? 1 - this.banner.t / 2.4 : 0;
+      ctx.font = BF(17); ctx.fillStyle = hl > 0 ? rgba(PAL.vermil, .7 + hl * .3) : ink(ready ? .78 : .35);
+      ctx.fillText(tr(S.name), VW - 140, y);
+      S.seq.forEach((n, j) => { ctx.font = '15px XWBrush'; ctx.fillStyle = ready ? rgba(PAL.vermil, .8) : ink(.3); ctx.fillText(NOTE_GLYPH[n], VW - 108 + j * 22 + 11, y + 1); });
+      if (!ready) { const f = cd / (S.cd * ((this.save.guardians || []).includes(7) ? .7 : 1)); ctx.fillStyle = ink(.25); ctx.fillRect(VW - 104, y + 11, 62 * f, 2); }
+    });
     // qin note bar
     if (!this.dialog) {
       const bx = VW / 2 - 210, by = VH - 58, bw = 420, bh = 44;
       ctx.fillStyle = 'rgba(78,50,32,.82)'; ctx.beginPath(); ctx.moveTo(bx + 14, by); ctx.lineTo(bx + bw - 30, by); ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + bh / 2); ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - 30, by + bh); ctx.lineTo(bx + 14, by + bh); ctx.quadraticCurveTo(bx, by + bh / 2, bx + 14, by); ctx.fill();
       ctx.strokeStyle = 'rgba(240,220,180,.35)'; ctx.lineWidth = 1;
-      for (let k = 0; k < 5; k++) { const yy = by + 9 + k * 6.5 + Math.sin(this.t * 60) * this.noteFlash[k] * 1.5; ctx.beginPath(); ctx.moveTo(bx + 10, yy); ctx.lineTo(bx + bw - 6, yy); ctx.stroke(); }
+      const dz = this.dis || 0, snapped = this.snapT > 0;
+      if (dz > .05 && !snapped) { ctx.strokeStyle = rgba(PAL.vermil, Math.min(.9, dz * .3)); ctx.lineWidth = 1.2 + dz * .6; }
+      for (let k = 0; k < 5; k++) {
+        const yy = by + 9 + k * 6.5 + Math.sin(this.t * 60) * this.noteFlash[k] * 1.5 + Math.sin(this.t * 47 + k) * dz * .9;
+        if (snapped && k === 2) {   // the middle string hangs broken
+          ctx.save(); ctx.strokeStyle = rgba(PAL.vermil, .8); ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(bx + 10, yy); ctx.quadraticCurveTo(bx + bw * .3, yy + 4, bx + bw * .46, yy + 14); ctx.moveTo(bx + bw - 6, yy); ctx.quadraticCurveTo(bx + bw * .7, yy + 3, bx + bw * .55, yy + 12); ctx.stroke(); ctx.restore();
+          continue;
+        }
+        ctx.beginPath(); ctx.moveTo(bx + 10, yy); ctx.lineTo(bx + bw - 6, yy); ctx.stroke();
+      }
+      if (snapped) ctx.globalAlpha = .45;
       const keysKb = ['1', '2', '3', '4', '5'], keysPad = ['LB', 'X', 'Y', 'B', 'RB'];
       for (let i = 0; i < 5; i++) {
         const cx = bx + 52 + i * 79, f = this.noteFlash[i];
@@ -925,6 +1038,8 @@ class Game {
         ctx.textAlign = 'center'; ctx.font = '22px XWBrush'; ctx.fillStyle = f > .3 ? rgba(PAL.vermil, 1) : ink(.92); ctx.fillText(NOTE_GLYPH[i], cx, by + bh / 2 - 1);
         ctx.font = '12px XWBody'; ctx.fillStyle = 'rgba(244,238,224,.85)'; if (this.input.device !== 'touch') ctx.fillText((this.input.device === 'pad' ? keysPad : keysKb)[i], cx + 25, by + bh - 6);
       }
+      ctx.globalAlpha = 1;
+      if (snapped) { ctx.textAlign = 'center'; ctx.font = BF(22); ctx.fillStyle = rgba(PAL.vermil, .95); ctx.fillText(LANG === 'zh' ? '弦断' : 'Snapped', VW / 2, by - 44); }
       // recent notes
       const now = this.t;
       this.noteBuf.forEach((n, k) => { const a = clamp(1 - (now - n.t) / 3.2, 0, 1); if (a <= 0) return; ctx.font = '20px XWBrush'; ctx.fillStyle = ink(.75 * a); ctx.textAlign = 'center'; ctx.fillText(NOTE_GLYPH[n.n], VW / 2 + (k - (this.noteBuf.length - 1) / 2) * 26, by - 18); });
@@ -935,15 +1050,15 @@ class Game {
     if (this.pageView) this.drawPage(ctx);
   }
   drawBanner(ctx) {
-    const b = this.banner, m = MELODIES[b.kind], t = b.t, dur = 2.4;
+    const b = this.banner, m = MELODIES[b.kind] || SKILLS[b.kind], t = b.t, dur = b.learned && b.skill ? 3.6 : 2.4;
     const a = clamp(t / .3, 0, 1) * clamp((dur - t) / .6, 0, 1);
     ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const y = 150;
     brush(ctx, [[VW / 2 - 170, y + 8], [VW / 2, y], [VW / 2 + 170, y + 10]], 70, rgba(m.color, .22), .15, .3, .2);
     ctx.font = BF(72); ctx.fillStyle = ink(.92);
     ctx.fillText(tr(m.name), VW / 2, y);
-    if (b.learned) { ctx.font = '22px XWBody'; ctx.fillStyle = ink(.7); ctx.fillText(tr(STR.learned) + ' · ' + tr(m.desc), VW / 2, y + 62); }
-    drawSeal(ctx, VW / 2 + (LANG === 'zh' ? 100 : 190), y - 24, 30, '曲');
+    if (b.learned) { ctx.font = '22px XWBody'; ctx.fillStyle = ink(.7); ctx.fillText(tr(b.skill ? STR.newSkill : STR.learned) + ' · ' + tr(m.desc), VW / 2, y + 62); if (b.skill) { ctx.font = '26px XWBrush'; ctx.fillStyle = rgba(PAL.vermil, .9); ctx.fillText(m.seq.map(n => NOTE_GLYPH[n]).join(' '), VW / 2, y + 100); } }
+    drawSeal(ctx, VW / 2 + (LANG === 'zh' ? 100 : 190), y - 24, 30, b.skill ? '技' : '曲');
     ctx.restore();
   }
   drawDialog(ctx) {
@@ -1017,6 +1132,7 @@ class Game {
       ctx.fillText(label, VW / 2, cy);
     });
   }
+  melRowY(top, i) { return i < 4 ? top + i * 58 : top + 4 * 58 + 50 + (i - 4) * 46; }
   drawCodex(ctx, m) {
     const x = 120, y = 70, w = VW - 240, h = VH - 140;
     ctx.drawImage(this.paper, 0, 0, w, h, x, y, w, h);
@@ -1032,14 +1148,27 @@ class Game {
     const top = y + 120;
     if (m.tab === 0) {
       MELODY_ORDER.forEach((k, i) => {
-        const M = MELODIES[k], known = this.save.melodies.includes(k), cy = top + i * 100, sel = m.sel === i;
-        if (sel) ctx.fillStyle = 'rgba(188,56,42,.08)', ctx.fillRect(x + 40, cy - 40, w - 80, 86);
+        const M = MELODIES[k], known = this.save.melodies.includes(k), cy = this.melRowY(top, i), sel = m.sel === i;
+        if (sel) ctx.fillStyle = 'rgba(188,56,42,.08)', ctx.fillRect(x + 40, cy - 26, w - 80, 52);
         ctx.textAlign = 'left';
-        ctx.font = BF(40); ctx.fillStyle = known ? ink(.92) : ink(.3); ctx.fillText(known ? tr(M.name) : tr(STR.unknown), x + 80, cy);
+        ctx.font = BF(34); ctx.fillStyle = known ? ink(.92) : ink(.3); ctx.fillText(known ? tr(M.name) : tr(STR.unknown), x + 80, cy);
         if (known) {
-          M.seq.forEach((n, j) => { noteBadge(ctx, x + 380 + j * 44, cy, n, false, 1.3); ctx.font = '13px XWBody'; ctx.fillStyle = ink(.5); ctx.textAlign = 'center'; ctx.fillText(String(n + 1), x + 380 + j * 44, cy + 28); });
+          M.seq.forEach((n, j) => { noteBadge(ctx, x + 380 + j * 44, cy - 4, n, false, 1.15); ctx.font = '12px XWBody'; ctx.fillStyle = ink(.5); ctx.textAlign = 'center'; ctx.fillText(String(n + 1), x + 380 + j * 44, cy + 19); });
           ctx.textAlign = 'left'; ctx.font = '20px XWBody'; ctx.fillStyle = ink(.7); ctx.fillText(tr(M.desc), x + 590, cy);
         } else { ctx.font = '20px XWBody'; ctx.fillStyle = ink(.4); ctx.fillText(tr(STR.notLearned), x + 380, cy); }
+      });
+      // techniques
+      const known = this.knownSkills(), hy = this.melRowY(top, 4) - 44;
+      ctx.textAlign = 'center'; ctx.font = BF(20); ctx.fillStyle = ink(.55); ctx.fillText(tr(STR.skillsHdr), VW / 2, hy);
+      brush(ctx, [[VW / 2 - 200, hy + 18], [VW / 2, hy + 16], [VW / 2 + 200, hy + 19]], 1.5, ink(.3));
+      SKILL_ORDER.forEach((k, j) => {
+        const S = SKILLS[k], i = 4 + j, cy = this.melRowY(top, i), sel = m.sel === i, ok = known.includes(k);
+        if (sel) ctx.fillStyle = 'rgba(188,56,42,.08)', ctx.fillRect(x + 40, cy - 22, w - 80, 44);
+        ctx.textAlign = 'left'; ctx.font = BF(26); ctx.fillStyle = ok ? ink(.9) : ink(.3); ctx.fillText(ok ? tr(S.name) : tr(STR.unknown), x + 80, cy);
+        if (ok) {
+          S.seq.forEach((n, q) => noteBadge(ctx, x + 380 + q * 44, cy, n, false, 1));
+          ctx.textAlign = 'left'; ctx.font = '18px XWBody'; ctx.fillStyle = ink(.7); const dw = ctx.measureText(tr(S.desc)).width; if (dw > 440) ctx.font = Math.floor(18 * 440 / dw) + 'px XWBody'; ctx.fillText(tr(S.desc), x + 560, cy);
+        } else { ctx.font = '18px XWBody'; ctx.fillStyle = ink(.4); ctx.fillText(tr(STR.skillLocked), x + 380, cy); }
       });
     } else if (m.tab === 1) {
       PAGES.forEach((p, i) => {

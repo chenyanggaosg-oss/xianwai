@@ -204,3 +204,30 @@ const TRUE_END = [
   { zh: '最后，云叟在空亭旁题了一行小字：“弦外有知音。”', en: 'At last, beside the pavilion, Yunsou inscribed a line in small characters: “Beyond the strings, a kindred spirit.”' },
   { zh: '他把画挂在窗前。从此每个清早，都有人听见画里传出琴声。', en: 'He hung the painting by the window. From then on, every morning, people heard qin music drifting out of it.' },
 ];
+
+// ---------- techniques: three-note phrases played quickly ----------
+// none of these is the opening of a melody (流水 宫商角, 清风 角羽徵, 高山 羽徵商, 明月 宫角羽)
+const SKILLS = {
+  pluck: { seq: [0, 0, 1], cd: 2.5, from: null, color: [188, 56, 42], name: { zh: '拨弦', en: 'Pluck' },
+    desc: { zh: '送出一道音波：驱散小墨灵，震住大墨魇并削去一个音。', en: 'A sound wave: dispels wisps, staggers larger wraiths and strips a note.' } },
+  ripple: { seq: [1, 1, 4], cd: 10, from: 1, color: [70, 130, 150], name: { zh: '涟漪', en: 'Ripple' },
+    desc: { zh: '水纹护身五息，挡下一次伤害，震开近身之敌。', en: 'A water ward for 5s: blocks one hit and pushes enemies back.' } },
+  gale: { seq: [2, 2, 3], cd: 4, from: 3, color: [96, 150, 110], name: { zh: '疾风', en: 'Gale Step' },
+    desc: { zh: '向前疾行，途中无伤，穿过的墨灵即散。空中可用。', en: 'Dash forward untouchable, dispelling wisps you pass. Works in the air.' } },
+  quake: { seq: [3, 3, 0], cd: 12, from: 5, color: [176, 104, 58], name: { zh: '山鸣', en: 'Mountain Echo' },
+    desc: { zh: '震荡四周：驱散墨灵与墨鸦，大墨魇削去两个音。', en: 'A shockwave: dispels wisps and crows nearby; larger wraiths lose two notes.' } },
+};
+const SKILL_ORDER = ['pluck', 'ripple', 'gale', 'quake'];
+Object.assign(STR, {
+  snap: { zh: '乱弹断弦——稍候片刻', en: 'Wild playing snapped a string — wait a moment' },
+  skillsHdr: { zh: '技法 · 快速连弹三音', en: 'Techniques · three quick notes' },
+  skillLocked: { zh: '平息一位守卫后习得', en: 'Learned by calming a guardian' },
+  echoBonus: { zh: '余音绕梁：技法回复加快', en: 'Lingering Echo: techniques recover faster' },
+  newSkill: { zh: '习得技法', en: 'Technique learned' },
+});
+Object.assign(SIGNS, {
+  skill: { zh: '快速弹 宫宫商，拨出音波\n墨灵会追你；乱弹会断弦', en: 'Play 宫宫商 quickly to send a sound wave\nWisps will chase you; wild playing snaps a string' },
+});
+Object.assign(SIGNS_TOUCH, {
+  skill: { zh: '快速点 宫宫商，拨出音波\n墨灵会追你；乱弹会断弦', en: 'Tap 宫宫商 quickly to send a sound wave\nWisps will chase you; wild playing snaps a string' },
+});

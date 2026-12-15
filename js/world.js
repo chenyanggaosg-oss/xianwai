@@ -333,18 +333,72 @@ class World {
       if (e.dying > 0) { e.dying += dt * 1.6; if (e.dying >= 1) e.dead = true; continue; }
       const ox = e.x;
       if (e.type === 'crow') this.updateCrow(e, dt, P);
-      else e.x = e.x0 + Math.sin(this.t * .7 + e.ph) * e.range;
+      else this.updateWisp(e, dt, P);
       if (Math.abs(e.x - ox) > .01) e.face = e.x > ox ? 1 : -1;
+    }
+  }
+  // is the player someone an ink creature should hunt right now?
+  huntable(P, e) {
+    const g = this.game;
+    if (e && !e.guard && !e.boss && g.guardian && !g.guardian.done) return false;   // a guardian's duel is its own
+    return P && P.hp > 0 && !g.dialog && !g.teach && !g.script && !(g.respawnT > 0) && !g.exiting;
+  }
+  // wisps (one note) and shades (a phrase): patrol → notice → chase → (shades) wind up & lunge → return home
+  updateWisp(e, dt, P) {
+    if (e.y0 === undefined) e.y0 = e.y;
+    if (!e.state || e.state === 'hover') e.state = 'patrol';
+    const big = e.seq.length > 1, hunt = this.huntable(P, e) && !e.calm;
+    e.cd = (e.cd || 0) - dt; e.rage = Math.max(0, (e.rage || 0) - dt); e.stun = Math.max(0, (e.stun || 0) - dt); e.st = (e.st || 0) + dt;
+    const tx = P ? P.x : e.x, ty = P ? P.y - 30 : e.y, d = Math.hypot(tx - e.x, ty - e.y);
+    const sight = big ? 340 : 300, leash = e.guard || e.boss ? 1e9 : 540;
+    const set = st => { e.state = st; e.st = 0; };
+    const toward = (x, y, sp) => { const dx = x - e.x, dy = y - e.y, l = Math.hypot(dx, dy); if (l <= sp * dt) { e.x = x; e.y = y; return true; } e.x += dx / l * sp * dt; e.y += dy / l * sp * dt; return false; };
+    if (e.stun > 0) { e.x += Math.sin(this.t * 40) * .6; return; }
+    switch (e.state) {
+      case 'patrol': {
+        const px = e.x0 + Math.sin(this.t * .7 + e.ph) * e.range;
+        toward(px, e.y0, 160);
+        if (hunt && d < sight && Math.abs(ty - e.y) < 240) { set('alert'); SND.tone(big ? 300 : 520, { dur: .18, vel: .07, f1: big ? 240 : 700, type: 'triangle' }); }
+        break;
+      }
+      case 'alert':
+        e.face = Math.sign(tx - e.x) || e.face;
+        if (e.st > (e.rage > 0 ? .15 : .45)) set('chase');
+        break;
+      case 'chase': {
+        const sp = (big ? 85 : 125) * (e.rage > 0 ? 1.7 : 1);
+        toward(tx, clamp(ty, e.y0 - 150, e.y0 + 70), sp);
+        if (!hunt || Math.abs(e.x - e.x0) > leash || d > sight * 1.7) { set('return'); break; }
+        if (big && d < 175 && e.cd <= 0) { set('windup'); e.dir = Math.sign(tx - e.x) || 1; }
+        break;
+      }
+      case 'windup':
+        e.face = e.dir;
+        if (e.st > (e.rage > 0 ? .3 : .55)) { set('lunge'); SND.noiseHit({ f0: 300, f1: 900, dur: .3, vel: .14 }); }
+        break;
+      case 'lunge':
+        e.x += e.dir * 430 * dt;
+        if (e.st > .38) { set('chase'); e.cd = 2.2; }
+        break;
+      case 'return':
+        if (toward(e.x0 + Math.sin(this.t * .7 + e.ph) * e.range, e.y0, 110)) set('patrol');
+        else if (hunt && d < sight * .7) set('alert');
+        break;
     }
   }
   updateCrow(e, dt, P) {
     e.cd -= dt;
     const toward = (tx, ty, sp) => { const dx = tx - e.x, dy = ty - e.y, l = Math.hypot(dx, dy); if (l < sp * dt) { e.x = tx; e.y = ty; return true; } e.x += dx / l * sp * dt; e.y += dy / l * sp * dt; return false; };
     if (e.state === 'dive') { e.dt = (e.dt || 0) + dt; if (toward(e.tx, e.ty, 430) || e.dt > 1.5) { e.state = 'back'; e.dt = 0; } }
-    else if (e.state === 'back') { if (toward(e.x0 + Math.sin(this.t * .9 + e.ph) * e.range, e.y0, 230)) e.state = 'hover'; }
+    else if (e.state === 'back') { if (toward((e.hx ?? e.x0) + Math.sin(this.t * .9 + e.ph) * e.range, e.y0, 230)) e.state = 'hover'; }
     else {
-      e.x = e.x0 + Math.sin(this.t * .9 + e.ph) * e.range; e.y = e.y0 + Math.sin(this.t * 1.7 + e.ph) * 14;
-      if (P && e.cd <= 0 && Math.abs(P.x - e.x) < 330 && P.y - 20 > e.y && P.y - e.y < 380 && !e.calm) {
+      if (e.hx === undefined) e.hx = e.x0;
+      const hunting = this.huntable(P, e) && !e.calm && Math.abs(P.x - e.x) < 460 && P.y > e.y && P.y - e.y < 420;
+      e.alert = hunting;
+      e.hx += clamp((hunting ? P.x : e.x0) - e.hx, -(hunting ? 120 : 70) * dt, (hunting ? 120 : 70) * dt);
+      e.hx = clamp(e.hx, e.x0 - (e.guard ? 1e9 : 360), e.x0 + (e.guard ? 1e9 : 360));
+      e.x = e.hx + Math.sin(this.t * .9 + e.ph) * e.range * (hunting ? .4 : 1); e.y = e.y0 + Math.sin(this.t * 1.7 + e.ph) * 14;
+      if (this.huntable(P, e) && e.cd <= 0 && Math.abs(P.x - e.x) < 330 && P.y - 20 > e.y && P.y - e.y < 380 && !e.calm) {
         e.state = 'dive'; e.dt = 0; e.cd = 3.4; e.tx = P.x + P.vx * .25; e.ty = P.y - 22;
       }
     }

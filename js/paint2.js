@@ -106,7 +106,7 @@ function drawCrow(ctx, e, t) {
   drawEnemyNotes(ctx, e, x, y - 40);
 }
 
-function drawEnemy(ctx, e, t) { if (e.type === 'crow') drawCrow(ctx, e, t); else drawWisp(ctx, e, t); }
+function drawEnemy(ctx, e, t) { drawHuntMark(ctx, e, t); if (e.type === 'crow') drawCrow(ctx, e, t); else drawWisp(ctx, e, t); }
 
 // a silk string between two posts; solid (glowing) while `on`
 function drawString(ctx, q, t, colored) {
@@ -187,4 +187,48 @@ function drawDrip(ctx, d, t) {
   if (q.warn > 0) { const k = 1 - q.warn / .7; blob(ctx, d.x, d.y + 4 + k * 6, 3 + k * 4, 4 + k * 6, ink(.9)); return; }
   blob(ctx, d.x, q.y, 5, 9, ink(.92));
   ctx.strokeStyle = ink(.25); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(d.x, q.y - 10); ctx.lineTo(d.x, q.y - 34); ctx.stroke();
+}
+
+// ---------- techniques & hunting marks ----------
+function drawSoundWave(ctx, w) {
+  const a = 1 - w.t / .62, r = 30 + w.t * 50;
+  ctx.save(); ctx.translate(w.x, w.y); ctx.scale(w.dir, 1); ctx.lineCap = 'round';
+  for (let k = 0; k < 3; k++) {
+    ctx.strokeStyle = k === 0 ? `rgba(188,56,42,${.85 * a})` : ink(.5 * a / k);
+    ctx.lineWidth = 5 - k * 1.4;
+    ctx.beginPath(); ctx.arc(-k * 16, 0, r + k * 4, -.9, .9); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawShield(ctx, P, t) {
+  const a = Math.min(1, P.shield / .8) * (P.shield < 1.2 && Math.sin(t * 20) < 0 ? .4 : 1);
+  ctx.save(); ctx.globalAlpha = a;
+  for (let k = 0; k < 3; k++) {
+    const r = 42 + k * 7 + Math.sin(t * 3 + k * 2) * 3;
+    ctx.strokeStyle = `rgba(70,130,150,${.55 - k * .15})`; ctx.lineWidth = 2.4 - k * .6;
+    ctx.beginPath(); ctx.ellipse(P.x, P.y - 24, r, r * .92, 0, t * (k % 2 ? -1 : 1), t * (k % 2 ? -1 : 1) + TAU * .8); ctx.stroke();
+  }
+  ctx.restore();
+}
+// a vermilion “!” when a creature notices A-Yin; a red glow while it winds up to lunge
+function drawHuntMark(ctx, e, t) {
+  if (e.dying > 0 || e.dead) return;
+  const st = e.state, R = e.r || 15;
+  if (st === 'alert' || (e.type === 'crow' && e.alert && e.cd > 2.9)) {
+    const y = e.y - R - (e.seq.length > 1 ? 58 : 50) - Math.min(1, (e.st || 0) * 8) * 4;
+    ctx.save(); ctx.fillStyle = 'rgba(188,56,42,.95)';
+    ctx.beginPath(); ctx.moveTo(e.x - 4, y - 16); ctx.lineTo(e.x + 4, y - 16); ctx.lineTo(e.x + 1.6, y + 2); ctx.lineTo(e.x - 1.6, y + 2); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.arc(e.x, y + 8, 3, 0, TAU); ctx.fill(); ctx.restore();
+  }
+  if (st === 'windup' || e.rage > 0) {
+    const pulse = st === 'windup' ? .35 + .3 * Math.sin(t * 30) : .18;
+    const g = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, R * 2.6);
+    g.addColorStop(0, `rgba(188,56,42,${pulse})`); g.addColorStop(1, 'rgba(188,56,42,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(e.x, e.y, R * 2.6, 0, TAU); ctx.fill();
+  }
+  if (e.stun > 0) {
+    ctx.save(); ctx.strokeStyle = 'rgba(240,220,170,.8)'; ctx.lineWidth = 1.5;
+    for (let k = 0; k < 3; k++) { const a = t * 4 + k * TAU / 3; ctx.beginPath(); ctx.arc(e.x + Math.cos(a) * R * 1.3, e.y - R - 10 + Math.sin(a) * 4, 2.4, 0, TAU); ctx.stroke(); }
+    ctx.restore();
+  }
 }

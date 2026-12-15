@@ -35,6 +35,8 @@ class Player {
     // wind column: steady rise while inside
     const dr = world.draftAt && world.draftAt(this);
     if (dr) { this.vy = Math.max(-460, this.vy - 4200 * dt); this.lift = .1; this.onGround = false; this.ground = null; this.inDraft = true; } else this.inDraft = false;
+    // Gale Step: a short flat dash
+    if (this.dashT > 0) { this.dashT -= dt; this.vx = this.dashDir * (this.dashT > 0 ? 1050 : PHYS.RUN); this.vy = 0; this.gliding = false; if (this.game && Math.random() < .5) this.game.fx.dust(this.x - this.dashDir * 14, this.y - 20, 1); }
     // ride moving platforms (once per world tick even though we sub-step)
     if (this.ground && this.carriedAt !== world.t) { this.carriedAt = world.t; if (this.ground.dy) this.y += this.ground.dy; if (this.ground.dx) this.x += this.ground.dx; }
     const cols = world.colliders();

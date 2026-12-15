@@ -120,3 +120,51 @@ function drawShade(ctx, e, t) {
   ctx.restore();
   if (!dying) drawEnemyNotes(ctx, e, x, y - R * 1.6 - 22);
 }
+// inkstone spirit (砚灵): Yunsou's old inkstone. The night he burned his paintings the ink in it never dried;
+// it squats on the path and spits what it still has to say. A carved stone body, a trembling pool on top, eyes in the ink.
+function drawSpit(ctx, e, t) {
+  const dying = e.dying > 0 ? e.dying : 0, a = 1 - dying, hit = Math.max(0, e.hitT || 0), f = e.face || 1;
+  const sw = e.swell || 0, rc = e.recoil || 0, x = e.x, y = e.y;
+  const mood = e.stun > 0 ? 'stun' : hit > 0 ? 'hit' : e.state === 'wind' ? 'angry' : e.alert ? 'alert' : 'idle';
+  const colored = GAME && GAME.world && GAME.world.bloom > .5;
+  const stone = colored ? [88, 74, 86] : [70, 66, 62], stoneL = colored ? [128, 112, 122] : [108, 103, 97];
+  ctx.save(); ctx.globalAlpha *= a; ctx.translate(x, y + 17); ctx.scale(f * (1 + sw * .08 - rc * .06) * (1 + dying * .5), (1 - sw * .06 + rc * .1) * (1 - dying * .4));
+  // shadow
+  ctx.fillStyle = 'rgba(24,21,19,.22)'; ctx.beginPath(); ctx.ellipse(0, 1, 30, 4, 0, 0, TAU); ctx.fill();
+  // body: a squat slab with a bevelled rim and stubby feet
+  ctx.fillStyle = rgba(stone, 1);
+  ctx.beginPath(); ctx.moveTo(-27, 0); ctx.lineTo(-29, -22); ctx.quadraticCurveTo(-29, -28, -23, -28); ctx.lineTo(23, -28); ctx.quadraticCurveTo(29, -28, 29, -22); ctx.lineTo(27, 0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = rgba(stoneL, 1); ctx.fillRect(-27, -28, 54, 4);
+  ctx.strokeStyle = ink(.95); ctx.lineWidth = 2; ctx.stroke();
+  // carved cloud pattern on the front face
+  ctx.strokeStyle = 'rgba(30,26,24,.55)'; ctx.lineWidth = 1.2;
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * 13, -11, 5, Math.PI * (s > 0 ? .2 : .8), Math.PI * (s > 0 ? 1.7 : 2.3) * 1, s < 0); ctx.stroke(); ctx.beginPath(); ctx.arc(s * 13 - s * 2, -11, 2, 0, TAU); ctx.stroke(); }
+  // the pool (墨池): ink that never dried, trembling and swelling before it spits
+  const py = -28 - sw * 7;
+  ctx.fillStyle = ink(.97);
+  ctx.beginPath(); ctx.moveTo(-22, -27);
+  for (let k = 0; k <= 12; k++) { const u = k / 12, xx = -22 + u * 44, bump = Math.sin(u * Math.PI) * (6 + sw * 10) + Math.sin(t * 7 + u * 9 + e.ph) * (1 + sw * 2.5); ctx.lineTo(xx, py - bump + 4); }
+  ctx.lineTo(22, -27); ctx.closePath(); ctx.fill();
+  // a spout on the front lip
+  ctx.beginPath(); ctx.moveTo(22, -27); ctx.quadraticCurveTo(31 + sw * 4, -30 - sw * 3, 32 + sw * 5, -24); ctx.quadraticCurveTo(27, -24, 24, -22); ctx.closePath(); ctx.fill();
+  // glint on the ink and the remembered notes' ember beneath
+  ctx.fillStyle = 'rgba(244,236,220,.35)'; ctx.beginPath(); ctx.ellipse(-8, py - 6, 5, 1.6, -.2, 0, TAU); ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.globalAlpha *= a;
+  const ex = x + f * 2, ey = y + 17 - 36 - sw * 9;
+  enemyEyes(ctx, e, ex, ey, 7, 4.2, t, mood);
+  // drips running down its sides
+  for (let k = 0; k < 2; k++) { const dx = x + (k ? 18 : -15) * f, ph = (t * .6 + k * .5 + e.ph) % 1; blob(ctx, dx, y + 17 - 26 + ph * 16, 1.6, 2.4 + ph * 2, ink(.85 * (1 - ph))); }
+  ctx.restore();
+  if (!dying) drawEnemyNotes(ctx, e, x, y - 46);
+}
+function drawProj(ctx, b, t) {
+  const a = Math.atan2(b.vy, b.vx), sp = Math.min(1.8, Math.hypot(b.vx, b.vy) / 400);
+  ctx.save(); ctx.translate(b.x, b.y);
+  // trailing spatter
+  for (let k = 1; k <= 3; k++) blob(ctx, -b.vx * .012 * k, -b.vy * .012 * k, 4 - k, 3 - k * .6, b.mine ? `rgba(190,160,110,${.5 - k * .12})` : ink(.5 - k * .12));
+  ctx.rotate(a); ctx.scale(1 + sp * .35, 1 - sp * .15);
+  ctx.fillStyle = b.mine ? 'rgba(150,110,60,1)' : ink(.97); ctx.beginPath(); ctx.arc(0, 0, b.r, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(244,236,220,.4)'; ctx.beginPath(); ctx.arc(-b.r * .3, -b.r * .35, b.r * .3, 0, TAU); ctx.fill();
+  ctx.restore();
+}

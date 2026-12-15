@@ -110,7 +110,7 @@ function drawEnemy(ctx, e, t) {
   drawHuntMark(ctx, e, t);
   const hit = e.hitT > 0;
   if (hit) { ctx.save(); ctx.translate(Math.sin(t * 90) * 3, 0); }
-  if (e.type === 'crow') drawCrow(ctx, e, t); else drawWisp(ctx, e, t);
+  if (e.type === 'crow') drawCrow(ctx, e, t); else if (e.type === 'spit') drawSpit(ctx, e, t); else drawWisp(ctx, e, t);
   if (hit) { ctx.restore(); const R = (e.r || 15) * 1.3; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,236,200,${e.hitT * 2.2})`; ctx.beginPath(); ctx.arc(e.x, e.y, R, 0, TAU); ctx.fill(); ctx.restore(); }
 }
 

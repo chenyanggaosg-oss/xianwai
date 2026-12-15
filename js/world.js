@@ -61,6 +61,7 @@ class World {
     this.steles = def.steles.map(s => ({ ...s, progress: 0, solved: false }));
     this.thorns = def.thorns.map(t => ({ ...t }));
     this.enemies = def.enemies.map((e, i) => ({ ...e, x0: e.x, y0: e.y, prog: 0, dying: 0, ph: i * 1.3, face: 1, dead: false, state: 'hover', cd: 1 + (i % 3) }));
+    this.projs = [];
     this.strings = (def.strings || []).map(q => ({ ...q, h: 10, oneway: true, on: 0, dy: 0 }));
     this.bells = (def.bells || []).map(b => ({ ...b, lit: 0, swing: 0, solved: false }));
     this.clouds = (def.clouds || []).map(c => ({ ...c, x: c.x0, y: c.y0, h: 14, oneway: true, dx: 0, dy: 0 }));
@@ -391,6 +392,7 @@ class World {
       if (q.y >= d.y2) { d.drop = null; this.game.fx && this.game.fx.burst(d.x, d.y2 - 4, false, 4, [24, 21, 19]); }
     }
     const P = this.game.player;
+    this.updateProjs(dt);
     for (const e of this.enemies) {
       if (e.dead) continue;
       if (e.hitT > 0) e.hitT -= dt;
@@ -398,6 +400,7 @@ class World {
       if (e.dying > 0) { e.dying += dt * 1.6; if (e.dying >= 1) e.dead = true; continue; }
       const ox = e.x;
       if (e.type === 'crow') this.updateCrow(e, dt, P);
+      else if (e.type === 'spit') this.updateSpit(e, dt, P);
       else this.updateWisp(e, dt, P);
       if (Math.abs(e.x - ox) > .01) e.face = e.x > ox ? 1 : -1;
     }
@@ -450,6 +453,47 @@ class World {
         else if (hunt && d < sight * .7) set('alert');
         break;
     }
+  }
+  // inkstone spirit: squats on the ground and lobs ink at A-Yin; batted-back ink stuns it
+  updateSpit(e, dt, P) {
+    if (!e.snapped) { e.snapped = true; const gy = this.neighborTop(e.x); if (isFinite(gy) && gy > e.y - 80 && gy < e.y + 260) e.y = e.y0 = gy - 17; }
+    e.cd -= dt; e.st = (e.st || 0) + dt; e.stun = Math.max(0, (e.stun || 0) - dt);
+    if (e.kb) { e.x = e.x0 + clamp(e.x - e.x0, -30, 30); }
+    if (e.stun > 0) { e.state = 'idle'; e.swell = Math.max(0, (e.swell || 0) - dt * 3); return; }
+    const hunt = this.huntable(P, e) && !e.calm, dx = P.x - e.x, dy = (P.y - 26) - e.y;
+    e.alert = hunt && Math.abs(dx) < 520 && Math.abs(dy) < 300;
+    if (e.alert && !this.game.save.spitHint) { this.game.save.spitHint = true; this.game.persist(); this.game.toast(tr(STR.spitHint)); }
+    if (e.alert) e.face = Math.sign(dx) || e.face;
+    if (e.state === 'wind') {
+      e.swell = Math.min(1, e.st / .55);
+      if (e.st > .55) {
+        // ballistic lob that lands where she is standing (leading her a little)
+        const T = clamp(Math.abs(dx) / 420, .55, 1.1), g = 900, tx = dx + P.vx * T * .5;
+        const sx = e.x + e.face * 16, sy = e.y - 12;
+        this.projs.push({ x: sx, y: sy, vx: (tx + e.x - sx) / T, vy: (dy - 12 - .5 * g * T * T) / T, g, life: 3, r: 8, owner: e });
+        SND.noiseHit({ f0: 500, f1: 180, dur: .2, vel: .12, type: 'lowpass' }); e.state = 'idle'; e.st = 0; e.cd = 2.1 + Math.random() * .6; e.recoil = 1;
+      }
+    } else {
+      e.swell = Math.max(0, (e.swell || 0) - dt * 3); e.state = 'idle';
+      if (e.alert && e.cd <= 0) { e.state = 'wind'; e.st = 0; }
+    }
+    e.recoil = Math.max(0, (e.recoil || 0) - dt * 4);
+  }
+  updateProjs(dt) {
+    const cols = this.solids;
+    for (const b of this.projs) {
+      if (b.dead) continue;
+      b.vy += b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+      if (b.life <= 0 || b.y > this.h + 100) { b.dead = true; continue; }
+      if (cols.some(c => b.x > c.x && b.x < c.x + c.w && b.y > c.y && b.y < c.y + c.h)) { b.dead = true; this.game.fx.splat(b.x, b.y - 4, 7, Math.sign(b.vx) || 1, null, b.y); this.game.stain && this.game.stain(b.x, b.y, 2); continue; }
+      if (b.mine) for (const e of this.enemies) {
+        if (e.dead || e.dying > 0 || Math.hypot(e.x - b.x, e.y - b.y) > (e.r || 16) + 10) continue;
+        b.dead = true; e.stun = Math.max(e.stun || 0, 2.2); e.hitT = .2; e.kb = Math.sign(b.vx) * 300;
+        this.game.fx.slash(e.x, e.y, Math.atan2(b.vy, b.vx), 80, null, 2); this.game.fx.splat(e.x, e.y, 10, Math.sign(b.vx) || 1);
+        this.game.hitStop = Math.max(this.game.hitStop || 0, .07); SND.qinThud(); break;
+      }
+    }
+    this.projs = this.projs.filter(b => !b.dead);
   }
   updateCrow(e, dt, P) {
     e.cd -= dt;

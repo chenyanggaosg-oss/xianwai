@@ -167,7 +167,7 @@ class Game {
     if (this.touch.portrait) { if (this.state === 'play' && !this.menuStack.length) this.openMenu('pause'); return; }
     if (SND.ctx) SND.update(dt);
     this.fade += clamp(this.fadeTarget - this.fade, -dt * 2, dt * 2);
-    this.toasts.forEach(t => t.t += dt); this.toasts = this.toasts.filter(t => t.t < 4);
+    this.toasts.forEach(t => t.t += dt); this.toasts = this.toasts.filter(t => t.t < (t.dur || 4));
     for (let i = 0; i < 5; i++) this.noteFlash[i] = Math.max(0, this.noteFlash[i] - dt * 3);
     if (this.menuStack.length) { this.updateMenu(inp); return; }
     switch (this.state) {
@@ -293,7 +293,7 @@ class Game {
     if (this.dialog) this.updateDialog(dt, inp);
     this.runScript(dt);
     const notes = inp.takeNotes();
-    if (!this.dialog && this.respawnT <= 0 && !this.exiting) { for (const i of notes) this.onNote(i); if (inp.pressed('attack') && !this.teach) this.qinStrike(); }
+    if (!this.dialog && this.respawnT <= 0 && !this.exiting) { for (const i of notes) this.onNote(i); if (inp.pressed('attack') && !this.teach) this.qinStrike(!this.player.onGround && (inp.down('down') || (this.touch && this.touch.enabled && this.somethingBelow()))); }
     W.update(dt);
     const steps = 2;
     for (let s = 0; s < steps; s++) P.update(dt / steps, inp, W, frozen);
@@ -324,6 +324,7 @@ class Game {
     const pr = P.rect();
     for (const th of W.thorns) if (overlap(pr, th)) this.hurt(th.x + th.w / 2);
     for (const e of W.enemies) if (!e.dead && e.dying <= 0 && !(e.stun > 0) && Math.hypot(e.x - pcx, e.y - pcy) < e.r + 13) this.hurt(e.x);
+    for (const b of W.projs) if (!b.dead && !b.mine && Math.hypot(b.x - pcx, b.y - pcy) < 20) { b.dead = true; this.fx.splat(b.x, b.y, 6, Math.sign(b.vx) || 1); this.hurt(b.x - b.vx * .05); }
     for (const d of W.drips) if (d.drop && d.drop.warn <= 0 && Math.abs(d.x - P.x) < 16 && d.drop.y > P.y - P.h - 6 && d.drop.y < P.y + 4) { this.hurt(d.x); d.drop = null; }
     // checkpoints
     W.cps.forEach((c, i) => {
@@ -393,6 +394,7 @@ class Game {
     const gained = this.knownSkills().find(k => !had.includes(k));
     if (gained) setTimeout(() => { if (this.state === 'play') { this.banner = { kind: gained, t: 0, learned: true, skill: true }; SND.success(); } }, 900);
     else if (idx === 7) setTimeout(() => this.toast(tr(STR.echoBonus)), 1500);
+    if (idx === 1) setTimeout(() => { if (this.state === 'play') { this.toast(tr(STR.feibai), 6); SND.success(); } }, 3200);
     this.achieve(['ACH_G1', 'ACH_G2', 'ACH_G3', 'ACH_G4'][LEVELS[idx].chapter]);
     this.persist(); SND.music?.play(LEVELS[idx].music, 1);
     this.bloomTarget = 1;
@@ -510,6 +512,8 @@ class Game {
     if (!useful && !this.boss && this.inCombat()) this.discord();
   }
   // ---------- techniques & discord ----------
+  hasWall() { return (this.save.guardians || []).includes(1); }
+  somethingBelow() { const P = this.player, W = this.world; return P.vy > 0 && (W.enemies.some(e => !e.dead && !(e.dying > 0) && Math.abs(e.x - P.x) < 40 && e.y > P.y - 10 && e.y < P.y + 110) || W.thorns.some(t => P.x > t.x - 20 && P.x < t.x + t.w + 20 && t.y > P.y - 10 && t.y < P.y + 110)); }
   knownSkills() { const g = this.save.guardians || []; return SKILL_ORDER.filter(k => SKILLS[k].from === null || g.includes(SKILLS[k].from)); }
   inCombat() {
     const W = this.world, P = this.player;
@@ -585,6 +589,7 @@ class Game {
   stain(x, y, n = 5) {
     const gy = this.world.neighborTop(x);
     if (!isFinite(gy) || gy < y - 20 || gy - y > 420) return;
+    this.stains = this.stains || [];
     for (let k = 0; k < n; k++) this.stains.push({ x: x + rr(Math.random, -46, 46), y: gy + rr(Math.random, -1, 2), r: rr(Math.random, 3, 9), age: 0, life: rr(Math.random, 5, 9) });
     if (this.stains.length > 80) this.stains.splice(0, this.stains.length - 80);
   }
@@ -598,18 +603,33 @@ class Game {
     SND.impact(i, final);
   }
   // the qin itself as a weapon: a two-handed sweep that drives ink back and stuns it (only a note can lay it to rest)
-  qinStrike() {
+  qinStrike(down = false) {
     const P = this.player, W = this.world;
     if (this.t < (this.atkAt || 0) || P.hp <= 0 || !W) return;
-    this.atkAt = this.t + .42; P.swingT = .32; P.holdT = 1.6;
+    this.atkAt = this.t + (down ? .3 : .42); P.swingT = .32; P.swingDown = down; P.holdT = 1.6;
     const f = P.facing, cy = P.y - 36;
     SND.strum(f);
-    this.fx.arc(P.x + f * 6, P.y - 34, f, W.bloom > .5 ? [190, 160, 110] : null);
+    this.fx.arc(P.x + f * 6, down ? P.y - 20 : P.y - 34, f, W.bloom > .5 ? [190, 160, 110] : null, down);
     let hits = 0;
+    const inBox = (x, y, r) => down ? Math.abs(x - P.x) < 44 + r && y > P.y - 30 - r && y < P.y + 74 + r
+      : (x - P.x) * f > -16 && (x - P.x) * f < 96 + r && Math.abs(y - cy) < 64 + r;
+    // ink spat by inkstone spirits can be batted back
+    for (const b of W.projs) if (!b.dead && !b.mine && inBox(b.x, b.y, 10)) {
+      b.mine = true; b.life = 2.5; hits++;
+      const o = b.owner;
+      if (!down && o && !o.dead && !(o.dying > 0) && (o.x - b.x) * f > 0) {
+        // batted straight back along a lob that lands on the spirit that spat it
+        const dx = o.x - b.x, dy = o.y - b.y, T = clamp(Math.abs(dx) / 760, .25, .9);
+        b.vx = dx / T; b.vy = (dy - .5 * b.g * T * T) / T;
+      } else { b.vx = down ? b.vx * .4 : f * Math.max(520, Math.abs(b.vx) * 1.4); b.vy = down ? 520 : -260; }
+      this.fx.slash(b.x, b.y, Math.atan2(b.vy, b.vx), 50, [190, 160, 110], 1); SND.impact(2, false);
+    }
+    // a downward strike rebounds off thorns
+    if (down && W.thorns.some(t => P.x > t.x - 30 && P.x < t.x + t.w + 30 && t.y > P.y - 20 && t.y < P.y + 80)) hits++;
     for (const e of W.enemies) {
       if (e.dead || e.dying > 0) continue;
-      const r = e.r || 16, dx = (e.x - P.x) * f, dy = e.y - cy;
-      if (dx < -16 || dx > 96 + r || Math.abs(dy) > 64 + r) continue;
+      const r = e.r || 16;
+      if (!inBox(e.x, e.y, r)) continue;
       hits++;
       const big = (e.seq && e.seq.length > 1) || r > 20;
       e.hitT = .18; e.kb = f * (big ? 380 : 560);
@@ -620,8 +640,9 @@ class Game {
       this.fx.slash(e.x, e.y, ang, big ? 80 : 64, null, 2);
       this.fx.splat(e.x, e.y, big ? 8 : 5, f, null, this.floorUnder(e.x, e.y));
     }
+    if (hits && down) { P.vy = -680; P.usedWall = 0; P.inv = Math.max(P.inv, .12); this.fx.ring(P.x, P.y + 20, 70, null, .4, 3); }
     if (hits) {
-      this.hitStop = Math.max(this.hitStop || 0, .065); this.kick(f * 7, 2.5); this.shake = Math.max(this.shake, 3); SND.qinThud();
+      this.hitStop = Math.max(this.hitStop || 0, .065); this.kick(down ? 0 : f * 7, down ? 6 : 2.5); this.shake = Math.max(this.shake, 3); SND.qinThud();
       if (!this.save.qinHint) { this.save.qinHint = true; this.persist(); this.toast(tr(STR.qinHint)); }
     }
   }
@@ -708,7 +729,7 @@ class Game {
     else if (a.learn) this.learn(a.learn);
     else if (a.wait) this.scriptWait = a.wait;
   }
-  toast(text) { this.toasts.push({ text, t: 0 }); }
+  toast(text, dur = 4) { this.toasts.push({ text, t: 0, dur }); }
 
   // ---------- ending ----------
   beginEnding() {
@@ -1004,6 +1025,7 @@ class Game {
     if (this.nearNpc) this.drawPrompt(ctx, this.nearNpc.x, this.nearNpc.y - 150, STR.talk);
     if (this.teach) this.drawTeach(ctx);
     W.enemies.forEach(e => !e.dead && vis(e) && drawEnemy(ctx, e, t));
+    W.projs.forEach(b => drawProj(ctx, b, t));
     if (this.boss) this.boss.draw(ctx, t);
     if (this.guardian) this.guardian.draw(ctx, t);
     if (P.shield > 0) drawShield(ctx, P, t);
@@ -1205,13 +1227,15 @@ class Game {
     ctx.restore();
   }
   drawToasts(ctx) {
-    this.toasts.forEach((t, i) => {
-      const a = clamp(t.t / .3, 0, 1) * clamp((4 - t.t) / .5, 0, 1);
+    let yy = 40;
+    this.toasts.forEach(t => {
+      const a = clamp(t.t / .3, 0, 1) * clamp(((t.dur || 4) - t.t) / .5, 0, 1), lines = String(t.text).split('\n');
       ctx.save(); ctx.globalAlpha = a; ctx.font = '20px XWBody'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const w = ctx.measureText(t.text).width + 70, x = VW / 2, y = 60 + i * 50;
-      ctx.fillStyle = 'rgba(244,238,224,.95)'; ctx.fillRect(x - w / 2, y - 20, w, 40); ctx.strokeStyle = ink(.6); ctx.strokeRect(x - w / 2, y - 20, w, 40);
-      drawSeal(ctx, x - w / 2 + 22, y, 24, '印'); ctx.fillStyle = ink(.9); ctx.fillText(t.text, x + 12, y + 1);
-      ctx.restore();
+      const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 70, h = 12 + lines.length * 28, x = VW / 2;
+      ctx.fillStyle = 'rgba(244,238,224,.95)'; ctx.fillRect(x - w / 2, yy, w, h); ctx.strokeStyle = ink(.6); ctx.strokeRect(x - w / 2, yy, w, h);
+      drawSeal(ctx, x - w / 2 + 22, yy + h / 2, 24, '印'); ctx.fillStyle = ink(.9);
+      lines.forEach((l, k) => ctx.fillText(l, x + 12, yy + 20 + k * 28));
+      ctx.restore(); yy += h + 10;
     });
   }
   drawMenu(ctx, m) {

@@ -23,6 +23,8 @@ An original ink‑wash (水墨) musical puzzle‑platformer. You are A‑Yin, a 
 | Jump, hold to glide 跳跃，按住滑翔 | Space / W / ↑ | A | Big button bottom right 右下大圆键 |
 | Notes 宫 商 角 徵 羽 | 1 2 3 4 5 or H J K L ; | LB X Y B RB | Arc of 5 buttons, right 右侧五音键 |
 | Qin sweep 挥琴横扫 | F / X | RT | 琴 beside jump 跳跃键旁 |
+| Down strike (bounce) 下劈弹起 | hold ↓ + F in the air | ↓ + RT | 琴 while falling onto a target 下落时自动 |
+| Wall slide / kick 飞白（after the Ink Carp 墨鲤之后） | press into a wall in the air, Space to kick | same | same |
 | Talk 交谈 | E / S / ↓ | LT | ◎ above ◀ ▶ |
 | Archive 卷轴 | Tab / C | Back | Scroll icon, top right 右上 |
 | Pause 暂停 | Esc / P | Start | ❚❚ top right 右上 |

@@ -16,8 +16,10 @@ class Player {
   center() { return [this.x, this.y - this.h / 2]; }
 
   update(dt, inp, world, frozen) {
-    const dir = frozen ? 0 : (inp.down('right') ? 1 : 0) - (inp.down('left') ? 1 : 0);
-    if (dir) this.facing = dir;
+    let dir = frozen ? 0 : (inp.down('right') ? 1 : 0) - (inp.down('left') ? 1 : 0);
+    this.inDir = dir;
+    if (this.wallLock > 0) { this.wallLock -= dt; dir = -this.usedWall; }
+    if (dir && !this.onWall) this.facing = dir;
     const acc = this.onGround ? PHYS.ACC : PHYS.AIR;
     const tgt = dir * PHYS.RUN;
     if (this.vx < tgt) this.vx = Math.min(tgt, this.vx + acc * dt); else if (this.vx > tgt) this.vx = Math.max(tgt, this.vx - acc * dt);
@@ -26,6 +28,13 @@ class Player {
     if (this.jumpBuf > 0 && this.coyote > 0) {
       this.vy = -PHYS.JUMP; this.jumpBuf = 0; this.coyote = 0; this.onGround = false; this.ground = null; SND.jump(); this.st = .26;
       this.game.fx.dust(this.x, this.y, 5);
+    } else if (this.jumpBuf > 0 && this.wallT > 0 && this.wallSide !== this.usedWall) {
+      // 飞白 wall kick: away from the wall and up. The same wall can't be kicked twice in a row,
+      // so only a narrow shaft between two walls can be climbed this way.
+      const s = this.wallSide;
+      this.vy = -PHYS.JUMP * .8; this.vx = -s * 380; this.facing = -s; this.usedWall = s; this.wallLock = .14;
+      this.jumpBuf = 0; this.wallT = 0; this.onWall = 0; SND.jump(); this.st = .22;
+      this.game.fx.dust(this.x + s * 10, this.y - 24, 6); this.game.fx.wallMark && this.game.fx.wallMark(this.x + s * 11, this.y - 30, s);
     }
     const holding = !frozen && inp.down('jump');
     if (!holding && this.vy < -260 && this.lift <= 0) this.vy *= Math.pow(.0001, dt);
@@ -43,6 +52,8 @@ class Player {
     if (this.ground && this.carriedAt !== world.t) { this.carriedAt = world.t; if (this.ground.dy) this.y += this.ground.dy; if (this.ground.dx) this.x += this.ground.dx; }
     const cols = world.colliders();
     this.collide(dt, cols);
+    this.wallCheck(dt, cols);
+    if (this.onGround) this.usedWall = 0;
     if (this.onGround && !this.wasGround) { SND.land(); this.windUsed = false; this.st = -Math.min(.32, .06 + Math.max(0, this.vyLand) / 2600); if (this.vyLand > 500) this.game.fx.dust(this.x, this.y, 8); }
     this.wasGround = this.onGround;
     if (this.inv > 0) this.inv -= dt;
@@ -54,6 +65,20 @@ class Player {
     if (typeof HeroRig !== 'undefined') { this.rig = this.rig || new HeroRig(); this.rig.update(this, dt, performance.now() / 1000); }
   }
 
+  // can A-Yin cling here? earth, stone columns and pillars — never gates, fog, arena walls or one-way ledges
+  static climbable(c) { return !c.oneway && (c.kind === 'ground' || c.kind === 'pinnacle' || (c.kind === 'rock' && c.h >= 80) || (c.ref && c.ref.base !== undefined && c.ref.hi !== undefined)); }
+  wallCheck(dt, cols) {
+    this.onWall = 0; if (this.wallT > 0) this.wallT -= dt;
+    if (this.onGround || !(this.game && this.game.hasWall && this.game.hasWall()) || this.dashT > 0) return;
+    const side = this.inDir; if (!side || side === this.usedWall) return;
+    const r = this.rect(), probe = { x: side > 0 ? r.x + r.w : r.x - 3, y: r.y + 6, w: 3, h: r.h - 14 };
+    if (!cols.some(c => Player.climbable(c) && overlap(probe, c))) return;
+    if (this.vy > -60) {
+      this.wallT = .12; this.wallSide = side; this.onWall = side; this.facing = side; this.gliding = false;
+      this.vy = Math.min(this.vy, 170);
+      if (Math.random() < dt * 14) this.game.fx.dust(this.x + side * 11, this.y - 8, 1);
+    }
+  }
   collide(dt, cols) {
     // horizontal
     this.x += this.vx * dt;

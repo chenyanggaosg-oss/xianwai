@@ -50,6 +50,7 @@ class HeroRig {
   }
   target(P, t, dt) {
     const onG = P.onGround, spd = Math.min(1.25, Math.abs(P.vx) / PHYS.RUN);
+    if (P.onWall) return pose({ hipY: 22.4, hipX: -.5, lean: -.06, head: -.12, aBs: 1.95, aBe: .7, aFs: 2.55, aFe: .35, fBx: 1.5, fBy: 3, fFx: 5.5, fFy: 8, toeB: .3, toeF: -.4 });
     if (P.dashT > 0) return pose({ hipY: 21.5, lean: .55, head: -.25, aBs: -1.5, aBe: .2, aFs: -1.15, aFe: .35, fBx: -10, fBy: 4, fFx: 2, fFy: 7, toeB: .5, toeF: .3 });
     if ((P.hurtT || 0) > 0) return pose({ hipY: 22.0, lean: -.38, head: -.35, aBs: -1.1, aBe: .5, aFs: -.5, aFe: .8, fBx: -5, fBy: onG ? 0 : 3, fFx: 6, fFy: onG ? 1.5 : 5 });
     if (P.gliding) { const fl = Math.sin(t * 9) * .08; return pose({ hipY: 23.3, lean: .16, head: -.08, aBs: -1.75 + fl, aBe: .05, aFs: 1.62 - fl, aFe: -.05, fBx: -9, fBy: 3.5, fFx: -5, fFy: 5.5, toeB: .6, toeF: .5 }); }
@@ -101,7 +102,7 @@ class HeroRig {
     if ((P.swingT || 0) > 0) {
       // two-handed sweep: raise the qin overhead and bring it down in front like a staff
       const u = 1 - P.swingT / .32, wind = u < .22 ? easeIO(u / .22) : 1, cut = u < .22 ? 0 : Math.min(1, easeIO((u - .22) / .3));
-      const s = lerp(lerp(c.aFs, 3.3, wind), .5, cut);
+      const s = lerp(lerp(c.aFs, P.swingDown ? 2.2 : 3.3, wind), P.swingDown ? -.15 : .5, cut);
       c.aFs = s; c.aFe = .18; c.aBs = s - .2; c.aBe = .42;
       c.lean = lerp(c.lean, -.08, wind * (1 - cut)) + .24 * cut * (1 - Math.max(0, u - .7) / .3);
       c.hipY -= 1.6 * cut * (1 - u); c.head = -.1 * wind + .1 * cut;

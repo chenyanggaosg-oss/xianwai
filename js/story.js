@@ -177,6 +177,9 @@ PAGES.push(
   { zh: '鸢峰上的竹子都朝一个方向弯着——那是纸鸢飞走的方向。', en: 'The bamboo on Kite Peak all bends the same way — the way the kite flew off.' },
   { zh: '钟楼的梁上刻满了名字。最高处的两个挨在一起：一个“桐”，一个“云”。', en: 'The beams of the bell tower are carved with names. The two highest sit side by side: “Tong” and “Yun.”' },
   { zh: '湖面结冰之前，最后倒映着的，是一盏灯。', en: 'Before the lake froze over, the last thing it reflected was a lamp.' },
+  // 28, 29 — up the 飞白 shafts (added last so saved page ids stay stable)
+  { zh: '云叟教过枯桐写字。枯桐的笔总是太干，拖出一道道白丝。云叟说，这叫“飞白”，是字在喘气。', en: 'Yunsou once taught Kutong calligraphy. Kutong’s brush always ran too dry, trailing threads of white. That, said Yunsou, is “flying white” — the character catching its breath.' },
+  { zh: '那方砚台，是枯桐用第一笔润笔钱买来送他的。“墨磨浓一点，”枯桐说，“话就不会说淡了。”', en: 'Kutong bought him that inkstone with the first fee he ever earned. “Grind the ink thick,” Kutong said, “and your words will never come out thin.”' }
 );
 
 // shown between chapters: the world outside the painting

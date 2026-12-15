@@ -19,6 +19,14 @@ class LB {
   stele(x, y, seq, gate, hidden = null) { this.steles.push({ x, y, seq, gate, hidden }); return this; }
   thorn(x, y, w) { this.thorns.push({ x, y: y - 22, w, h: 22 }); return this; }
   wisp(x, y, n, range = 90) { this.enemies.push({ x, y, seq: [n], range, r: 15 }); return this; }
+  // inkstone spirit: sits on the ground (snapped at load) and lobs ink
+  spit(x, y, seq) { this.enemies.push({ type: 'spit', x, y, seq, range: 0, r: 22 }); return this; }
+  // a shaft between two hanging stone columns: climbable only by kicking from wall to wall (飞白); a page waits on top
+  chimney(x, gy, h, page, gap = 80, w = 46) {
+    this.rock(x, gy - h, w, h - 62).rock(x + w + gap, gy - h, w, h - 62);
+    if (page != null) this.page(x + w + gap / 2, gy - h - 30, page);
+    return this;
+  }
   shade(x, y, seq, range = 70) { this.enemies.push({ x, y, seq, range, r: 24 }); return this; }
   npc(kind, x, y, melody, pre, post, again) { this.npcs.push({ kind, x, y, melody, pre, post, again }); return this; }
   // a bystander: talk with E; the first talk may hand over a lost page
@@ -62,6 +70,7 @@ function buildLevels() {
     L.wisp(1880, 505, 0).wisp(2150, 485, 2).wisp(2500, 505, 4, 50).wisp(4120, 560, 1, 120).wisp(4740, 590, 3, 80).wisp(5300, 500, 0).wisp(5950, 545, 1).wisp(6160, 540, 4);
     L.sign(360, 600, 'move').sign(880, 600, 'jump').sign(1660, 560, 'note').sign(1850, 560, 'strike').sign(2040, 560, 'skill').sign(2520, 560, 'glide').sign(4760, 640, 'codex');
     L.cp(120, 600).cp(2990, 640).cp(4640, 640).cp(5830, 600);
+    L.chimney(1592, 560, 420, 28);                               // secret: needs 飞白 (after the carp) — come back later
     L.npc('fisher', 3250, 640, 'water', 'fisherPre', 'fisherPost', 'fisherAgain');
     L.folk('child', 640, 600, 'childPre', 'childAgain', 12);
     L.trig(240, 'wake');
@@ -83,7 +92,7 @@ function buildLevels() {
     L.hide(3700, 495, 110).hide(3880, 390, 110).page(3935, 350, 23);   // secret: needs “Bright Moon”
     const p2 = L.water(4200, 1000, 820, 640);
     L.pad(p2, 4330, 110).pad(p2, 4560, 110, true);
-    L.cloud(4800, 560, 140, 120, 0, 4);
+    L.cloud(4800, 560, 170, 95, 0, 4);
     L.ground(5200, 1220, 600);                                   // 5200–6420 (arena bank)
     const pond = L.water(6420, 440, 760, 612);
     L.ground(6860, 540, 600);                                    // 6860–7400
@@ -108,7 +117,8 @@ function buildLevels() {
     L.ground(4050, 500, 640).rock(4760, 420, 100).page(4810, 378, 5);
     L.ground(5070, 700, 640).ground(5770, 1230, 600);
     L.shade(1750, 440, [1, 3]).wisp(3150, 290, 2, 120).shade(5400, 580, [0, 4]).wisp(5650, 585, 3).wisp(6200, 545, 1).shade(6450, 540, [4, 2]);
-    L.wisp(500, 545, 2).wisp(3800, 285, 0, 60);
+    L.wisp(500, 545, 2).wisp(3800, 285, 0, 60).spit(4300, 620, [2, 4]);
+    L.chimney(5880, 600, 430, 29);
     L.sign(760, 600, 'water').sign(1420, 490, 'shade').sign(2470, 600, 'wind');
     L.cp(120, 600).cp(2080, 600).cp(3720, 340).cp(4130, 640).cp(5160, 640);
     L.npc('crane', 2620, 600, 'wind', 'cranePre', 'cranePost', 'craneAgain');
@@ -157,7 +167,7 @@ function buildLevels() {
     L.ground(4400, 600, 320).pillar(4700, 80, 320, 300, true);
     L.ground(5000, 600, 520).stele(5100, 520, [1, 4, 2, 0], 1).gate(1, 5400, 0, 40, 520);
     L.ground(5600, 1400, 520).pillar(5700, 80, 520, 240).rock(5810, 180, 100).page(5860, 140, 8);
-    L.wisp(1000, 545, 3).wisp(1500, 330, 0).wisp(3600, 250, 4, 120).shade(4560, 255, [3, 1, 4], 60).wisp(6050, 470, 2).wisp(6300, 465, 4);
+    L.spit(1160, 560, [0, 3]).wisp(1000, 545, 3).wisp(1500, 330, 0).wisp(3600, 250, 4, 120).shade(4560, 255, [3, 1, 4], 60).wisp(6050, 470, 2).wisp(6300, 465, 4);
     L.crow(2500, 380, 1).crow(6500, 300, [4, 0]);
     L.sign(1100, 600, 'wind').sign(2690, 600, 'pillar');
     L.cp(120, 600).cp(1260, 380).cp(2300, 600).cp(3080, 300).cp(4470, 320).cp(5190, 520);
@@ -185,12 +195,12 @@ function buildLevels() {
     L.hide(4520, 175, 110).page(4575, 135, 22);                  // secret: needs “Bright Moon”
     L.string(5000, 5300, 280, 1);
     L.ground(5300, 300, 360);                                    // 5300–5600
-    L.cloud(5400, 230, 120, 0, 40, 4).page(5460, 192, 26);
+    L.cloud(5400, 252, 130, 0, 38, 4).page(5465, 214, 26);
     L.string(5600, 5900, 360, 3);
     L.ground(5900, 300, 360);                                    // 5900–6200
     L.ground(6200, 1200, 600);                                   // arena 6200–7400
     L.pillar(6440, 80, 600, 130).pillar(7000, 80, 600, 130);
-    L.wisp(500, 545, 1).crow(1900, 170, 4).crow(2900, 260, 0).wisp(3600, 545, 3).shade(3900, 540, [0, 2, 4]).crow(4700, 130, 2).crow(5750, 200, [1, 4]);
+    L.spit(3420, 560, [4, 1]).wisp(500, 545, 1).crow(1900, 170, 4).crow(2900, 260, 0).wisp(3600, 545, 3).shade(3900, 540, [0, 2, 4]).crow(4700, 130, 2).crow(5750, 200, [1, 4]);
     L.sign(560, 600, 'bell').sign(1220, 600, 'pillar').sign(4200, 600, 'draft');
     L.cp(120, 600).cp(1600, 340).cp(3440, 600).cp(4440, 280).cp(5330, 360).cp(5940, 360);
     L.folk('memory', 3700, 600, 'memoryPre', 'memoryAgain', 17);
@@ -212,7 +222,7 @@ function buildLevels() {
     [4310, 4520, 4720].forEach(x => L.pad(w, x, 110));
     L.fog(4595, -300, 60, 732).page(4720, 380, 11);
     L.ground(4800, 600, 420).pillar(5100, 80, 420, 140).hide(5230, 210, 100).ground(5400, 1200, 160);
-    L.wisp(600, 545, 4).shade(1150, 520, [2, 0, 4]).wisp(3900, 370, 0, 40).wisp(3980, 340, 2, 40).wisp(4060, 370, 4, 40).wisp(4140, 350, 1, 40).wisp(5700, 110, 3).wisp(6000, 105, 0);
+    L.spit(820, 560, [3, 4]).wisp(600, 545, 4).shade(1150, 520, [2, 0, 4]).wisp(3900, 370, 0, 40).wisp(3980, 340, 2, 40).wisp(4060, 370, 4, 40).wisp(4140, 350, 1, 40).wisp(5700, 110, 3).wisp(6000, 105, 0);
     L.crow(1800, 220, 3).crow(6200, 40, [1, 4]);
     L.sign(1200, 600, 'pillar').sign(2330, 400, 'moon');
     L.cp(120, 600).cp(1470, 400).cp(3370, 420).cp(4870, 420).cp(5470, 160);
@@ -237,7 +247,7 @@ function buildLevels() {
     L.ground(4500, 900, 600);                                    // 4500–5400
     L.cloud(5480, 560, 130, 140, 0, 4.5);
     L.ground(5900, 1500, 600);                                   // arena 5900–7400
-    L.crow(1350, 380, 2).crow(1800, 380, [4, 1]).shade(2600, 540, [3, 0, 2]).crow(4800, 360, 1).wisp(5000, 545, 4).crow(5150, 360, [2, 0]).wisp(400, 545, 3);
+    L.spit(5320, 560, [1, 2]).crow(1350, 380, 2).crow(1800, 380, [4, 1]).shade(2600, 540, [3, 0, 2]).crow(4800, 360, 1).wisp(5000, 545, 4).crow(5150, 360, [2, 0]).wisp(400, 545, 3);
     L.cp(120, 600).cp(2140, 600).cp(3600, 600).cp(4540, 600).cp(5940, 600);
     L.folk('woodcutter', 460, 600, 'hunterPre', 'hunterAgain', 19);
     L.trig(250, 'b3Lake');
@@ -262,7 +272,7 @@ function buildLevels() {
     L.string(4600, 4900, 330, 2);
     L.ground(4900, 200, 330);                                    // 4900–5100
     L.ground(5100, 1400, 600);                                   // arena
-    L.wisp(420, 545, 2).shade(1320, 540, [4, 1, 3]).wisp(1800, 290, 0, 100).crow(2800, 380, [0, 4]).shade(3800, 540, [2, 3, 1]).crow(4350, 170, [1, 3]);
+    L.spit(2800, 560, [2, 0]).wisp(420, 545, 2).shade(1320, 540, [4, 1, 3]).wisp(1800, 290, 0, 100).crow(2800, 380, [0, 4]).shade(3800, 540, [2, 3, 1]).crow(4350, 170, [1, 3]);
     L.cp(120, 600).cp(1160, 600).cp(1560, 340).cp(2520, 600).cp(3600, 600).cp(4140, 330);
     L.folk('fisher', 2700, 600, 'finFisher', 'finFisher').folk('crane', 3800, 600, 'finCrane', 'finCrane').folk('monk', 4250, 330, 'finMonk', 'finMonk');
     L.trig(2480, 'finWalk').trig(560, 'finBridge');

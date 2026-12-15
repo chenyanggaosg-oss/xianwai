@@ -50,6 +50,7 @@ class Player {
     this.anim += Math.abs(this.vx) > 20 ? dt * (Math.abs(this.vx) / PHYS.RUN) : 0;
     this.animate(dt);
     this.updateRibbon(dt);
+    if (typeof HeroRig !== 'undefined') { this.rig = this.rig || new HeroRig(); this.rig.update(this, dt, performance.now() / 1000); }
   }
 
   collide(dt, cols) {

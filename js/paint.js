@@ -327,77 +327,7 @@ function roofPath(ctx, x, y, w, rise, tip, curl) {
   ctx.quadraticCurveTo(x - w * .25, y - rise * .25, x - w / 2 - curl, y - curl * .9);
   ctx.closePath();
 }
-function paintPavilion(ctx, x, y, s, colored, snow) {
-  const pillar = colored ? rgba(PAL.vermil, .85) : ink(.75);
-  ctx.fillStyle = colored ? rgba([150, 140, 125], .6) : ink(.3);
-  ctx.fillRect(x - 95 * s, y - 16 * s, 190 * s, 16 * s);
-  brush(ctx, [[x - 100 * s, y - 16 * s], [x + 100 * s, y - 16 * s]], 2.5 * s, ink(.85), .05, .05, .6);
-  for (const px of [-72, -28, 28, 72]) {
-    const back = Math.abs(px) < 40;
-    ctx.fillStyle = back ? (colored ? rgba(PAL.vermil, .45) : ink(.35)) : pillar;
-    ctx.fillRect(x + px * s - 3.5 * s, y - 128 * s, 7 * s, 112 * s);
-  }
-  ctx.strokeStyle = ink(.7); ctx.lineWidth = 1.5 * s;
-  ctx.beginPath(); ctx.moveTo(x - 75 * s, y - 42 * s); ctx.lineTo(x + 75 * s, y - 42 * s);
-  for (let i = -70; i <= 70; i += 10) { ctx.moveTo(x + i * s, y - 42 * s); ctx.lineTo(x + i * s, y - 18 * s); }
-  ctx.stroke();
-  roofPath(ctx, x, y - 128 * s, 230 * s, 68 * s, 6 * s, 22 * s);
-  ctx.fillStyle = colored ? rgba([50, 70, 80], .92) : ink(.88); ctx.fill();
-  ctx.strokeStyle = 'rgba(240,232,215,.35)'; ctx.lineWidth = 1;
-  for (let i = -5; i <= 5; i++) { ctx.beginPath(); ctx.moveTo(x + i * 18 * s, y - 128 * s); ctx.lineTo(x + i * 3 * s, y - 192 * s); ctx.stroke(); }
-  blob(ctx, x, y - 200 * s, 5 * s, 8 * s, ink(.9));
-  if (snow) { roofPath(ctx, x, y - 140 * s, 200 * s, 52 * s, 5 * s, 16 * s); ctx.fillStyle = 'rgba(250,250,253,.85)'; ctx.fill(); }
-}
-function paintTemple(ctx, x, y, s, colored, snow) {
-  ctx.fillStyle = colored ? rgba([160, 150, 130], .7) : ink(.32); ctx.fillRect(x - 170 * s, y - 24 * s, 340 * s, 24 * s);
-  for (let i = 0; i < 4; i++) { ctx.fillStyle = ink(.25 + i * .05); ctx.fillRect(x - 40 * s + i * 6 * s, y - (6 * i) * s, (80 - i * 12) * s, 6 * s); }
-  ctx.fillStyle = colored ? rgba([178, 60, 44], .78) : ink(.55); ctx.fillRect(x - 140 * s, y - 150 * s, 280 * s, 126 * s);
-  ctx.fillStyle = colored ? rgba([90, 30, 24], .9) : ink(.85); ctx.fillRect(x - 28 * s, y - 120 * s, 56 * s, 96 * s);
-  ctx.strokeStyle = colored ? rgba([210, 170, 90], .8) : 'rgba(240,232,215,.4)'; ctx.lineWidth = 1.2;
-  for (const wx of [-100, 70]) { ctx.strokeRect(x + wx * s, y - 120 * s, 30 * s, 40 * s); for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(x + wx * s + k * 7.5 * s, y - 120 * s); ctx.lineTo(x + wx * s + k * 7.5 * s, y - 80 * s); ctx.stroke(); } }
-  roofPath(ctx, x, y - 150 * s, 360 * s, 70 * s, 110 * s, 26 * s); ctx.fillStyle = colored ? rgba([46, 60, 70], .94) : ink(.9); ctx.fill();
-  ctx.fillStyle = colored ? rgba([178, 60, 44], .7) : ink(.5); ctx.fillRect(x - 90 * s, y - 250 * s, 180 * s, 34 * s);
-  roofPath(ctx, x, y - 216 * s, 260 * s, 64 * s, 60 * s, 20 * s); ctx.fillStyle = colored ? rgba([46, 60, 70], .94) : ink(.9); ctx.fill();
-  if (snow) { roofPath(ctx, x, y - 226 * s, 230 * s, 50 * s, 55 * s, 14 * s); ctx.fillStyle = 'rgba(250,250,253,.85)'; ctx.fill(); roofPath(ctx, x, y - 160 * s, 320 * s, 54 * s, 100 * s, 18 * s); ctx.fill(); }
-  // plaque
-  ctx.fillStyle = colored ? rgba([30, 40, 50], .95) : ink(.9); ctx.fillRect(x - 26 * s, y - 210 * s, 52 * s, 22 * s);
-  ctx.fillStyle = colored ? rgba(PAL.gold, 1) : 'rgba(240,232,215,.9)'; ctx.font = `${15 * s}px XWBrush`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('听山', x, y - 199 * s);
-}
-function paintHut(ctx, x, y, s, r, colored) {
-  ctx.fillStyle = colored ? rgba([150, 120, 80], .55) : ink(.3); ctx.fillRect(x - 55 * s, y - 70 * s, 110 * s, 70 * s);
-  ctx.fillStyle = ink(.75); ctx.fillRect(x - 12 * s, y - 50 * s, 24 * s, 50 * s);
-  ctx.beginPath(); ctx.moveTo(x - 80 * s, y - 62 * s); ctx.lineTo(x, y - 120 * s); ctx.lineTo(x + 80 * s, y - 62 * s); ctx.closePath();
-  ctx.fillStyle = colored ? rgba([170, 140, 80], .8) : ink(.55); ctx.fill();
-  for (let i = 0; i < 40; i++) { const t = r(); const sx = lerp(x - 78 * s, x + 78 * s, t), sy = y - 64 * s - (1 - Math.abs(t - .5) * 2) * 52 * s * r(); brush(ctx, [[sx, sy], [sx + rr(r, -4, 4), sy + 14 * s]], 1.4, ink(.5), .2, .4); }
-}
-function paintMoonGate(ctx, x, y, s, colored, snow) {
-  const w = 300 * s, h = 250 * s, R = 92 * s;
-  ctx.save();
-  ctx.beginPath(); ctx.rect(x - w / 2, y - h, w, h); ctx.arc(x, y - R - 6 * s, R, 0, TAU, true);
-  ctx.fillStyle = colored ? 'rgba(236,230,218,.96)' : 'rgba(232,226,212,.96)'; ctx.fill('evenodd');
-  ctx.strokeStyle = ink(.85); ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.arc(x, y - R - 6 * s, R, 0, TAU); ctx.stroke();
-  ctx.lineWidth = 1.6 * s; ctx.strokeRect(x - w / 2, y - h, w, h);
-  ctx.fillStyle = colored ? rgba([46, 60, 70], .95) : ink(.88);
-  ctx.beginPath(); ctx.moveTo(x - w / 2 - 20 * s, y - h); ctx.quadraticCurveTo(x, y - h - 10 * s, x + w / 2 + 20 * s, y - h); ctx.lineTo(x + w / 2, y - h - 26 * s); ctx.lineTo(x - w / 2, y - h - 26 * s); ctx.closePath(); ctx.fill();
-  if (snow) { ctx.fillStyle = 'rgba(252,252,255,.92)'; ctx.fillRect(x - w / 2, y - h - 32 * s, w, 8 * s); }
-  ctx.restore();
-}
-function paintPagoda(ctx, x, y, s, a) {
-  ctx.fillStyle = ink(a);
-  for (let i = 0; i < 7; i++) {
-    const yy = y - i * 26 * s, w = (70 - i * 7) * s;
-    ctx.fillRect(x - w * .35, yy - 22 * s, w * .7, 22 * s);
-    roofPath(ctx, x, yy - 18 * s, w, 12 * s, w * .3, 6 * s); ctx.fill();
-  }
-  ctx.fillRect(x - 1.5 * s, y - 7 * 26 * s - 24 * s, 3 * s, 26 * s);
-}
-function paintBridgeArch(ctx, x, y, w, s, a) {
-  ctx.strokeStyle = ink(a); ctx.lineWidth = 2.5 * s;
-  ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.quadraticCurveTo(x, y - w * .5, x + w / 2, y); ctx.stroke();
-  ctx.lineWidth = 1.2 * s; ctx.beginPath(); ctx.moveTo(x - w / 2 + 10, y - 2); ctx.quadraticCurveTo(x, y - w * .62, x + w / 2 - 10, y - 2); ctx.stroke();
-  ctx.beginPath(); ctx.arc(x, y + w * .05, w * .22, Math.PI, 0); ctx.stroke();
-}
+// buildings live in arch.js
 
 // ---- figures (for cutscenes & npcs) ----
 function paintSeatedFigure(ctx, x, y, s, o = {}) {
@@ -618,6 +548,7 @@ function drawPlayer(ctx, p, t) {
   if (p.inv > 0 && !hurt && Math.floor(p.inv * 14) % 2 === 0) ctx.globalAlpha = .5;
   // Gale Step afterimages
   if (p.dashT > 0) for (let k = 3; k >= 1; k--) { ctx.save(); ctx.globalAlpha = .12 * k; ctx.translate(x - p.dashDir * k * 22, y); ctx.scale(S * p.dashDir, S); blob(ctx, 0, -22, 11, 20, 'rgba(96,150,110,1)'); ctx.restore(); }
+  if (p.rig) { p.rig.draw(ctx, p, t); ctx.globalAlpha = 1; return; }
   // ribbon (world space)
   const rb = p.ribbon;
   if (rb) { brush(ctx, rb.map(q => [q.x, q.y]), 6, rgba(PAL.vermil, .95), 0, 1, .1); brush(ctx, rb.slice(0, 5).map(q => [q.x, q.y + 1]), 2, 'rgba(120,30,24,.5)', 0, 1, .1); }

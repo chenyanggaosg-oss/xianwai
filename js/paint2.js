@@ -106,7 +106,13 @@ function drawCrow(ctx, e, t) {
   drawEnemyNotes(ctx, e, x, y - 40);
 }
 
-function drawEnemy(ctx, e, t) { drawHuntMark(ctx, e, t); if (e.type === 'crow') drawCrow(ctx, e, t); else drawWisp(ctx, e, t); }
+function drawEnemy(ctx, e, t) {
+  drawHuntMark(ctx, e, t);
+  const hit = e.hitT > 0;
+  if (hit) { ctx.save(); ctx.translate(Math.sin(t * 90) * 3, 0); }
+  if (e.type === 'crow') drawCrow(ctx, e, t); else drawWisp(ctx, e, t);
+  if (hit) { ctx.restore(); const R = (e.r || 15) * 1.5; ctx.fillStyle = `rgba(255,250,236,${e.hitT * 4})`; ctx.beginPath(); ctx.arc(e.x, e.y, R, 0, TAU); ctx.fill(); }
+}
 
 // a silk string between two posts; solid (glowing) while `on`
 function drawString(ctx, q, t, colored) {

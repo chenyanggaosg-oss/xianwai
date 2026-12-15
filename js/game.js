@@ -270,7 +270,7 @@ class Game {
     W.npcs.forEach(n => { if (n.melody && this.save.melodies.includes(n.melody)) { n.met = true; n.awake = true; } });
     W.triggers.forEach(t => { if (cp > 0 && W.cps[cp] && t.x < W.cps[cp].x) t.done = true; });
     this.fadeTarget = 0; this.bloomTarget = null;
-    this.fx.clear(); this.noteBuf = []; this.skillCd = {}; this.dis = 0; this.snapT = 0; this.waveFx = []; this.script = null; this.scriptBusy = false; this.dialog = null; this.teach = null; this.banner = null; this.boss = null; this.guardian = null; this.pageView = null; this.exiting = false; this.respawnT = 0;
+    this.fx.clear(); this.stains = []; this.hitStop = 0; this.flashT = 0; this.noteBuf = []; this.skillCd = {}; this.dis = 0; this.snapT = 0; this.waveFx = []; this.script = null; this.scriptBusy = false; this.dialog = null; this.teach = null; this.banner = null; this.boss = null; this.guardian = null; this.pageView = null; this.exiting = false; this.respawnT = 0;
     this.snapCam();
   }
   startLevelAudio() {
@@ -282,6 +282,9 @@ class Game {
   // ---------- play ----------
   updatePlay(dt, inp) {
     const W = this.world, P = this.player;
+    if (this.flashT > 0) this.flashT -= dt;
+    if (this.hitStop > 0) { this.hitStop -= dt; dt *= .04; }   // a beat of stillness on impact
+    if (this.stains) for (let i = this.stains.length - 1; i >= 0; i--) { const q = this.stains[i]; q.age += dt; if (q.age > q.life) this.stains.splice(i, 1); }
     if (inp.pressed('pause') && !this.dialog) { this.openMenu('pause'); return; }
     if (inp.pressed('codex') && !this.dialog && !this.teach) { this.openMenu('codex'); return; }
     if (this.pageView) { this.pageView.t += dt; if (this.pageView.t > .5 && (inp.pressed('confirm') || inp.pressed('jump') || inp.pressed('back'))) this.pageView = null; return; }
@@ -401,6 +404,8 @@ class Game {
     const P = this.player;
     if (P.inv > 0 || this.respawnT > 0) return;
     if (P.shield > 0) { P.shield = 0; P.inv = .8; this.rippleBurst(true); return; }
+    this.hitStop = .11; this.flashT = .28; P.hurtT = .4;
+    this.fx.splat(P.x, P.y - 30, 10, Math.sign(P.x - fromX || 1), [70, 24, 20], this.floorUnder(P.x, P.y - 30));
     P.hp--; P.inv = 1.4; P.vx = Math.sign(P.x - fromX || 1) * 320; P.vy = -420; P.onGround = false; P.ground = null;
     SND.hurt(); this.shake = 9; this.fx.burst(P.x, P.y - 24, false, 8, [24, 21, 19]);
     if (P.hp <= 0) this.respawnT = 1.2;
@@ -453,7 +458,7 @@ class Game {
     if (this.guardian) { if (this.guardian.state === 'answer') useful = true; this.guardian.onNote(i); }
     for (const e of W.enemies) {
       if (e.dead || e.dying > 0 || Math.abs(e.x - P.x) > 380 || Math.abs(e.y - P.y) > 300) continue;
-      if (e.seq[e.prog] === i) { e.prog++; useful = true; if (e.prog >= e.seq.length) this.purify(e); }
+      if (e.seq[e.prog] === i) { e.prog++; useful = true; e.hitT = .16; if (e.prog >= e.seq.length) this.purify(e); else { this.hitStop = Math.max(this.hitStop || 0, .03); this.fx.splat(e.x, e.y, 5, Math.sign(e.x - P.x), null, this.floorUnder(e.x, e.y)); } }
       else if (e.seq.length > 1) {
         // a wrong note mid-phrase enrages a larger wraith
         if (e.prog > 0 && e.state && e.state !== 'patrol') { e.rage = 2.6; e.cd = Math.min(e.cd || 0, .3); this.fx.ring(e.x, e.y, 60, [188, 56, 42], .6, 2); }
@@ -572,7 +577,19 @@ class Game {
     }
     if (P.dashT > 0) for (const e of W.enemies) if (!e.dead && e.dying <= 0 && (e.seq.length === 1 || e.type === 'crow') && Math.hypot(e.x - P.x, e.y - (P.y - 22)) < e.r + 26) this.purify(e);
   }
+  // ink stains left where a creature dissolves; they soak into the paper and fade
+  floorUnder(x, y) { const gy = this.world.neighborTop(x); return isFinite(gy) && gy >= y - 20 ? gy : undefined; }
+  stain(x, y, n = 5) {
+    const gy = this.world.neighborTop(x);
+    if (!isFinite(gy) || gy < y - 20 || gy - y > 420) return;
+    for (let k = 0; k < n; k++) this.stains.push({ x: x + rr(Math.random, -46, 46), y: gy + rr(Math.random, -1, 2), r: rr(Math.random, 3, 9), age: 0, life: rr(Math.random, 5, 9) });
+    if (this.stains.length > 80) this.stains.splice(0, this.stains.length - 80);
+  }
   purify(e) {
+    const big = e.seq.length > 1 || e.r > 20;
+    this.hitStop = Math.max(this.hitStop || 0, big ? .09 : .05); this.shake = Math.max(this.shake, big ? 7 : 3);
+    this.fx.splat(e.x, e.y, big ? 22 : 12, Math.sign(e.x - this.player.x), null, this.floorUnder(e.x, e.y));
+    this.stain(e.x, e.y, big ? 8 : 4);
     e.dying = .01; SND.purify(e.seq[e.seq.length - 1]);
     this.fx.burst(e.x, e.y, this.world.bloom > .5, e.seq.length > 1 ? 26 : 16);
     if (e.boss && this.boss) { this.boss.purified++; this.boss.shield = Math.max(0, 1 - this.boss.purified / 6); }
@@ -671,12 +688,14 @@ class Game {
   snapCam() { const P = this.player, W = this.world; this.cam.x = clamp(P.x - VW / 2, 0, W.w - VW); this.cam.y = clamp(P.y - VH * .62, 0, W.h - VH); }
   updateCam(dt) {
     const P = this.player, W = this.world, c = this.cam;
-    let tx = P.x - VW / 2 + P.facing * 70, ty = P.y - VH * .62;
+    this.lookX = (this.lookX || 0) + ((P.facing * 70 + clamp(P.vx, -400, 400) * .25) - (this.lookX || 0)) * Math.min(1, dt * 2.5);
+    const fallLook = !P.onGround && P.vy > 350 ? Math.min(150, (P.vy - 350) * .35) : 0;
+    let tx = P.x - VW / 2 + this.lookX, ty = P.y - VH * .62 + fallLook;
     let x0 = 0, x1 = W.w - VW;
     if (this.boss) { x0 = W.arena.x0; x1 = W.arena.x1 - VW; }
     else if (this.guardian && !this.guardian.done) { x0 = this.guardian.def.x0 - 20; x1 = Math.max(x0, this.guardian.def.x1 + 20 - VW); }
     tx = clamp(tx, x0, x1); ty = clamp(ty, 0, W.h - VH);
-    c.x += (tx - c.x) * Math.min(1, dt * 4); c.y += (ty - c.y) * Math.min(1, dt * 3.2);
+    c.x += (tx - c.x) * Math.min(1, dt * 4.5); c.y += (ty - c.y) * Math.min(1, dt * (fallLook > 0 ? 5 : 3.2));
     this.shake = Math.max(0, this.shake - dt * 20);
   }
 
@@ -920,6 +939,7 @@ class Game {
     if (bloom < 1) wDraw(gI, 1);
     if (bloom > 0) wDraw(gC, bloom);
     const col = bloom > .5, snow = !!T.snow, x0 = cam.x - 100, x1 = cam.x + VW + 100;
+    for (const q of this.stains || []) { if (q.x < x0 || q.x > x1) continue; const a = Math.min(1, q.age * 6) * (1 - q.age / q.life); blob(ctx, q.x, q.y, q.r * (1 + q.age * .06), q.r * .32, ink(.55 * a)); }
     const vis = o => o.x + (o.w || 0) > x0 - 200 && o.x < x1 + 200;
     if (W.exit) { const g = ctx.createRadialGradient(W.exit.x, W.exit.y - 98, 0, W.exit.x, W.exit.y - 98, 110); g.addColorStop(0, `rgba(255,236,190,${.35 + Math.sin(t * 2) * .1})`); g.addColorStop(1, 'rgba(255,236,190,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(W.exit.x, W.exit.y - 98, 92, 0, TAU); ctx.fill(); }
     W.drafts.forEach(d => vis(d) && drawDraft(ctx, d, t));
@@ -955,6 +975,11 @@ class Game {
     if (T.night) this.drawDark(ctx, cam);
     if (W.moonT > 0) { ctx.fillStyle = `rgba(220,230,255,${.08 * Math.min(1, W.moonT)})`; ctx.fillRect(0, 0, VW, VH); }
     ctx.drawImage(this.vignette, 0, 0, VW, VH);
+    if (this.flashT > 0) { ctx.fillStyle = `rgba(255,250,240,${Math.min(.5, this.flashT * 1.6)})`; ctx.fillRect(0, 0, VW, VH); }
+    if (P.hp === 1 && this.respawnT <= 0) {
+      const a = .2 + .12 * Math.sin(t * 5.5), g = ctx.createRadialGradient(VW / 2, VH / 2, VH * .4, VW / 2, VH / 2, VH * .95);
+      g.addColorStop(0, 'rgba(120,20,16,0)'); g.addColorStop(1, `rgba(120,20,16,${a})`); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+    }
     this.drawHUD(ctx);
   }
   drawDark(ctx, cam) {

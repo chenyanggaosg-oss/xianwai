@@ -9,6 +9,8 @@ class Player {
     this.gliding = false; this.hp = 5; this.inv = 0; this.windUsed = false; this.lift = 0; this.anim = 0; this.playT = 0;
     this.ribbon = []; for (let i = 0; i < 9; i++) this.ribbon.push({ x: x, y: y - 46, px: x, py: y - 46 });
     this.wasGround = true;
+    // animation state: stretch (+ tall / − squashed), visual facing, lean, blink
+    this.st = 0; this.stv = 0; this.fvis = 1; this.lean = 0; this.blink = 2; this.hurtT = 0; this.stepPh = 0; this.airT = 0;
   }
   rect() { return { x: this.x - this.w / 2, y: this.y - this.h, w: this.w, h: this.h }; }
   center() { return [this.x, this.y - this.h / 2]; }
@@ -22,7 +24,7 @@ class Player {
     if (!frozen && inp.pressed('jump')) this.jumpBuf = PHYS.BUFFER; else this.jumpBuf -= dt;
     this.coyote = this.onGround ? PHYS.COYOTE : this.coyote - dt;
     if (this.jumpBuf > 0 && this.coyote > 0) {
-      this.vy = -PHYS.JUMP; this.jumpBuf = 0; this.coyote = 0; this.onGround = false; this.ground = null; SND.jump();
+      this.vy = -PHYS.JUMP; this.jumpBuf = 0; this.coyote = 0; this.onGround = false; this.ground = null; SND.jump(); this.st = .26;
       this.game.fx.dust(this.x, this.y, 5);
     }
     const holding = !frozen && inp.down('jump');
@@ -41,11 +43,12 @@ class Player {
     if (this.ground && this.carriedAt !== world.t) { this.carriedAt = world.t; if (this.ground.dy) this.y += this.ground.dy; if (this.ground.dx) this.x += this.ground.dx; }
     const cols = world.colliders();
     this.collide(dt, cols);
-    if (this.onGround && !this.wasGround) { SND.land(); this.windUsed = false; if (this.vyLand > 500) this.game.fx.dust(this.x, this.y, 6); }
+    if (this.onGround && !this.wasGround) { SND.land(); this.windUsed = false; this.st = -Math.min(.32, .06 + Math.max(0, this.vyLand) / 2600); if (this.vyLand > 500) this.game.fx.dust(this.x, this.y, 8); }
     this.wasGround = this.onGround;
     if (this.inv > 0) this.inv -= dt;
     if (this.playT > 0) this.playT -= dt;
     this.anim += Math.abs(this.vx) > 20 ? dt * (Math.abs(this.vx) / PHYS.RUN) : 0;
+    this.animate(dt);
     this.updateRibbon(dt);
   }
 
@@ -84,8 +87,23 @@ class Player {
     }
   }
 
+  animate(dt) {
+    // spring the stretch back to rest; stretch with vertical speed while airborne
+    const target = this.onGround ? 0 : clamp(-this.vy / 5200, -.08, .14);
+    this.stv += ((target - this.st) * 320 - this.stv * 17) * dt; this.st += this.stv * dt;
+    this.fvis += (this.facing - this.fvis) * Math.min(1, dt * 16);
+    const lt = this.dashT > 0 ? this.dashDir * .22 : clamp(this.vx / PHYS.RUN, -1, 1) * (this.onGround ? .07 : .04);
+    this.lean += (lt - this.lean) * Math.min(1, dt * 10);
+    this.blink -= dt; if (this.blink < -.12) this.blink = 1.8 + Math.random() * 3;
+    if (this.hurtT > 0) this.hurtT -= dt;
+    this.airT = this.onGround ? 0 : this.airT + dt;
+    // footfalls
+    const ph = Math.floor(this.anim * 14 / Math.PI);
+    if (this.onGround && Math.abs(this.vx) > 150 && ph !== this.stepPh && this.game) { this.game.fx.dust(this.x - this.facing * 6, this.y, 2); }
+    this.stepPh = ph;
+  }
   updateRibbon(dt) {
-    const rb = this.ribbon, ax = this.x - this.facing * 5, ay = this.y - 46;
+    const rb = this.ribbon, ax = this.x - this.fvis * 7, ay = this.y - 62 * (1 + this.st);
     rb[0].x = ax; rb[0].y = ay;
     const t = performance.now() / 1000;
     for (let i = 1; i < rb.length; i++) {
@@ -96,7 +114,7 @@ class Player {
     }
     for (let k = 0; k < 3; k++) for (let i = 1; i < rb.length; i++) {
       const a = rb[i - 1], b = rb[i]; const dx = b.x - a.x, dy = b.y - a.y; const d = Math.hypot(dx, dy) || 1; const L = 4.2;
-      const f = (d - L) / d; b.x -= dx * f; b.y -= dy * f;
+      const f = (d - L * 1.4) / d; b.x -= dx * f; b.y -= dy * f;
     }
   }
 }

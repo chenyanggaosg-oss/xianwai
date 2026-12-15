@@ -611,48 +611,108 @@ function drawWisp(ctx, e, t) {
 }
 
 // ---- the protagonist A-Yin ----
+const HERO_SCALE = 1.45;
 function drawPlayer(ctx, p, t) {
-  const x = p.x, y = p.y, f = p.facing;
-  if (p.inv > 0 && Math.floor(p.inv * 14) % 2 === 0) ctx.globalAlpha = .45;
-  // ribbon
+  const x = p.x, y = p.y, S = HERO_SCALE, F = p.fvis ?? p.facing, st = p.st || 0;
+  const hurt = (p.hurtT || 0) > 0, blinkOn = hurt || (p.blink !== undefined && p.blink < 0);
+  if (p.inv > 0 && !hurt && Math.floor(p.inv * 14) % 2 === 0) ctx.globalAlpha = .5;
+  // Gale Step afterimages
+  if (p.dashT > 0) for (let k = 3; k >= 1; k--) { ctx.save(); ctx.globalAlpha = .12 * k; ctx.translate(x - p.dashDir * k * 22, y); ctx.scale(S * p.dashDir, S); blob(ctx, 0, -22, 11, 20, 'rgba(96,150,110,1)'); ctx.restore(); }
+  // ribbon (world space)
   const rb = p.ribbon;
-  if (rb) { brush(ctx, rb.map(q => [q.x, q.y]), 4.5, rgba(PAL.vermil, .95), 0, 1, .1); }
-  ctx.save(); ctx.translate(x, y); ctx.scale(f, 1);
-  const run = p.onGround ? Math.sin(p.anim * 14) : 0;
-  const sway = p.vx * .02 * f + run * 1.2;
-  // qin on back
-  ctx.save(); ctx.translate(-7, -26); ctx.rotate(-1.0); ctx.fillStyle = 'rgba(96,60,36,.98)'; ctx.fillRect(-16, -3, 32, 6); ctx.strokeStyle = ink(.8); ctx.lineWidth = 1; ctx.strokeRect(-16, -3, 32, 6); ctx.restore();
-  // feet
-  if (p.onGround) {
-    blob(ctx, -4 + run * 5, -1.5, 4, 2.2, ink(.9)); blob(ctx, 5 - run * 5, -1.5, 4, 2.2, ink(.9));
-  } else { blob(ctx, -3, -1, 3.6, 2.2, ink(.9)); blob(ctx, 5, -3, 3.6, 2.2, ink(.9)); }
-  // robe
-  ctx.fillStyle = 'rgba(250,247,240,1)'; ctx.strokeStyle = ink(.9); ctx.lineWidth = 1.7; ctx.lineJoin = 'round';
-  ctx.beginPath(); ctx.moveTo(-6, -31); ctx.quadraticCurveTo(-11 - sway, -12, -13 - sway * 1.6, -3); ctx.quadraticCurveTo(0, 0 + run, 13 - sway, -3);
-  ctx.quadraticCurveTo(10, -14, 7, -31); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = ink(.35); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(1, -28); ctx.quadraticCurveTo(-2 - sway, -14, -4 - sway, -3); ctx.stroke();
-  // sash
-  ctx.fillStyle = rgba(PAL.vermil, 1); ctx.fillRect(-8, -22, 16, 3.2);
-  // sleeves
-  ctx.fillStyle = 'rgba(250,247,240,1)'; ctx.strokeStyle = ink(.9); ctx.lineWidth = 1.5;
-  if (p.gliding) {
-    const fl = Math.sin(t * 18) * 2;
-    for (const side of [-1, 1]) {
-      ctx.beginPath(); ctx.moveTo(side * 4, -28); ctx.quadraticCurveTo(side * 22, -34 + fl, side * 30, -22 + fl); ctx.quadraticCurveTo(side * 18, -16, side * 4, -20); ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-  } else if (p.playT > 0) {
-    ctx.beginPath(); ctx.moveTo(4, -28); ctx.quadraticCurveTo(14, -24, 17, -18); ctx.lineTo(8, -16); ctx.closePath(); ctx.fill(); ctx.stroke();
-  } else {
-    ctx.beginPath(); ctx.moveTo(3, -28); ctx.quadraticCurveTo(7 - run * 2, -18, 4 - run * 3, -12); ctx.lineTo(-1, -14); ctx.closePath(); ctx.fill(); ctx.stroke();
+  if (rb) { brush(ctx, rb.map(q => [q.x, q.y]), 6, rgba(PAL.vermil, .95), 0, 1, .1); brush(ctx, rb.slice(0, 5).map(q => [q.x, q.y + 1]), 2, 'rgba(120,30,24,.5)', 0, 1, .1); }
+  const onG = p.onGround, spd = Math.min(1, Math.abs(p.vx) / PHYS.RUN), running = onG && spd > .08;
+  const ph = p.anim * 14, run = running ? Math.sin(ph) : 0;
+  const rising = !onG && p.vy < -120, falling = !onG && p.vy > 160;
+  const bob = running ? -Math.abs(Math.cos(ph)) * 1.6 * spd : (onG ? Math.sin(t * 2.2) * .35 : 0);
+  const flare = falling ? Math.min(1, (p.vy - 160) / 600) : 0;
+  const trail = clamp(-p.vx * F * .012, -3, 4) + (onG ? 0 : 1.5);       // cloth trails behind motion
+  ctx.save(); ctx.translate(x, y); ctx.rotate(p.lean || 0);
+  ctx.scale(S * F * (1 - st * .55), S * (1 + st));
+  const W = 'rgba(250,247,240,1)', shade = 'rgba(190,184,172,.55)', line = ink(.9);
+  // ---- qin on the back, with a swinging tassel
+  ctx.save(); ctx.translate(-8, -27 + bob); ctx.rotate(-1.05 + trail * .02);
+  ctx.fillStyle = 'rgba(92,56,34,1)'; ctx.beginPath(); ctx.moveTo(-18, -3.5); ctx.quadraticCurveTo(0, -5.5, 18, -3); ctx.lineTo(18, 3); ctx.quadraticCurveTo(0, 4.5, -18, 3.5); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = ink(.85); ctx.lineWidth = 1; ctx.stroke();
+  ctx.strokeStyle = 'rgba(240,220,170,.75)'; ctx.lineWidth = .45; for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(-16, k * 1.4); ctx.lineTo(16, k * 1.4); ctx.stroke(); }
+  ctx.strokeStyle = rgba(PAL.vermil, .9); ctx.lineWidth = 1.2; const tx2 = -18, sw2 = Math.sin(t * 4) * 1.5 + trail;
+  ctx.beginPath(); ctx.moveTo(tx2, 0); ctx.quadraticCurveTo(tx2 - 3, 5, tx2 - 4 + sw2, 10); ctx.stroke(); blob(ctx, tx2 - 4 + sw2, 11, 1.4, 2.2, rgba(PAL.vermil, .9));
+  ctx.restore();
+  // ---- legs
+  const leg = (hx, fx, fy, kneeF) => {
+    const kx = (hx + fx) / 2 + kneeF, ky = (-10 + fy) / 2 - 1;
+    brush(ctx, [[hx, -11 + bob], [kx, ky + bob * .5], [fx, fy - 2]], 3.4, ink(.82), .05, .25, .5);
+    blob(ctx, fx + 1.6, fy - 1.3, 3.6, 2, ink(.95));
+  };
+  if (onG) {
+    if (running) {
+      const a = Math.sin(ph), b = Math.sin(ph + Math.PI);
+      leg(-1, a * 8 * spd, -Math.max(0, Math.cos(ph)) * 4 * spd, 2.5);
+      leg(1, b * 8 * spd, -Math.max(0, Math.cos(ph + Math.PI)) * 4 * spd, 2.5);
+    } else { leg(-2, -4, 0, 1); leg(2, 4.5, 0, 1); }
+  } else if (rising) { leg(-1, -3, -6, 3); leg(1, 5, -8, 4); }
+  else { leg(-1, -4 + flare * 2, 0, 1); leg(1, 4, -2 + flare * 2, 1.5); }
+  // ---- sleeves (back arm first)
+  const sleeve = (front) => {
+    const s = front ? 1 : -1;
+    let ex, ey, cx, cy;                                   // sleeve end and control point
+    if (p.gliding) { const fl = Math.sin(t * 18) * 2; ex = s * 26 + 2; ey = -22 + fl; cx = s * 18; cy = -36 + fl; }
+    else if (p.playT > 0 && front) { ex = 17; ey = -19; cx = 13; cy = -27; }
+    else if (hurt) { ex = -12 + s * 4; ey = -36; cx = -6; cy = -34; }
+    else if (rising) { ex = s * 9 - 4; ey = -33; cx = s * 8; cy = -36; }
+    else if (falling) { ex = s * 14 - 3; ey = -30 - flare * 4; cx = s * 12; cy = -34; }
+    else if (running) { const sw = Math.sin(ph + (front ? Math.PI : 0)) * 6 * spd; ex = 2 + sw - trail; ey = -15; cx = 6 + sw * .5; cy = -24; }
+    else { ex = (front ? 5 : -2) - trail * .3; ey = -13 + Math.sin(t * 2.2 + (front ? 0 : 1)) * .4; cx = front ? 9 : 2; cy = -22; }
+    const shx = front ? 4 : -3, shy = -30 + bob;
+    ctx.fillStyle = front ? W : 'rgba(226,220,206,1)'; ctx.strokeStyle = line; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(shx - 3, shy); ctx.quadraticCurveTo(cx, cy + bob, ex, ey + bob);
+    ctx.quadraticCurveTo(ex - 5, ey + bob + 6, ex - 9 + (front ? 0 : 2), ey + bob + 3);
+    ctx.quadraticCurveTo(shx - 3, (shy + ey) / 2 + 4, shx - 4, shy + 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+    blob(ctx, ex - 1, ey + bob + 1.5, 2, 1.8, 'rgba(238,222,200,1)');      // hand
+  };
+  sleeve(false);
+  // ---- robe
+  const hemY = -7 + flare * -5, hl = -12 - trail * 1.2 - flare * 3, hr = 12 - trail * .6 + flare * 3;
+  const hemWave = Math.sin(t * 7 + p.x * .05) * (running || !onG ? 1.4 : .4);
+  ctx.fillStyle = W; ctx.strokeStyle = line; ctx.lineWidth = 1.7; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(-6, -32 + bob);
+  ctx.quadraticCurveTo(-10 - trail * .5, -18 + bob, hl, hemY + hemWave);
+  ctx.quadraticCurveTo(-4, hemY + 3 - hemWave, 1, hemY + 1); ctx.quadraticCurveTo(6, hemY + 3 + hemWave, hr, hemY - hemWave);
+  ctx.quadraticCurveTo(9, -18 + bob, 7, -32 + bob); ctx.closePath(); ctx.fill();
+  ctx.save(); ctx.clip();
+  const g = ctx.createLinearGradient(-12, 0, 10, 0); g.addColorStop(0, shade); g.addColorStop(.55, 'rgba(190,184,172,0)'); ctx.fillStyle = g; ctx.fillRect(-16, -40, 32, 40);
+  ctx.strokeStyle = ink(.28); ctx.lineWidth = .9;
+  for (const fx of [-4, 3]) { ctx.beginPath(); ctx.moveTo(fx * .3, -24 + bob); ctx.quadraticCurveTo(fx - trail * .4, -14, fx * 1.4 - trail * .6, hemY + 1); ctx.stroke(); }
+  ctx.restore();
+  ctx.stroke();
+  // collar
+  ctx.strokeStyle = rgba(PAL.vermil, .85); ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(-4, -31 + bob); ctx.lineTo(1.5, -25 + bob); ctx.lineTo(6, -31 + bob); ctx.stroke();
+  // sash and its tails
+  ctx.fillStyle = rgba(PAL.vermil, 1); ctx.beginPath(); ctx.moveTo(-9, -24 + bob); ctx.lineTo(9, -24 + bob); ctx.lineTo(8.5, -20.5 + bob); ctx.lineTo(-9.5, -20.5 + bob); ctx.closePath(); ctx.fill();
+  for (let k = 0; k < 2; k++) {
+    const L = 9 + k * 3, sw = Math.sin(t * 9 + k * 1.3) * (1 + Math.abs(trail) * .4);
+    brush(ctx, quad([-8, -22 + bob], [-11 - trail * 1.5, -18 + bob + k * 2], [-10 - trail * 2.6 - k * 2, -22 + L * .9 + sw + bob], 6), 2.2, rgba(PAL.vermil, .92), .1, .9, .1);
   }
-  // head
-  const hy = -37 + (p.onGround ? Math.abs(run) * -.8 : 0);
-  blob(ctx, 0, hy, 7, 7.5, 'rgba(242,230,212,1)'); ctx.strokeStyle = ink(.85); ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(0, hy, 7, 0, TAU); ctx.stroke();
-  ctx.fillStyle = ink(.95);
-  ctx.beginPath(); ctx.moveTo(-7.5, hy + 2); ctx.quadraticCurveTo(-8, hy - 9, 1, hy - 8.5); ctx.quadraticCurveTo(7, hy - 7, 7.5, hy - 2); ctx.quadraticCurveTo(2, hy - 5, -2, hy - 3); ctx.quadraticCurveTo(-5, hy - 1, -7.5, hy + 2); ctx.fill();
-  blob(ctx, -5, hy - 9, 4.3, 4, ink(.95));
-  blob(ctx, 3.5, hy, 1.1, 1.4, ink(.95));
-  blob(ctx, 5.2, hy + 3.2, 1.6, .9, 'rgba(220,120,110,.5)');
+  sleeve(true);
+  // ---- head
+  const hy = -38 + bob + (rising ? -.5 : 0);
+  // hair behind
+  blob(ctx, -2.2, hy + 1, 7.6, 7.8, ink(.95));
+  const strand = Math.sin(t * 3) * .8 - trail * .6;
+  brush(ctx, [[-6, hy - 2], [-8 + strand, hy + 6], [-7 + strand * 1.6, hy + 12]], 2.4, ink(.9), .1, .9, .1);
+  // face
+  ctx.fillStyle = 'rgba(244,233,216,1)'; ctx.beginPath(); ctx.ellipse(.8, hy + .6, 6.4, 7, 0, 0, TAU); ctx.fill();
+  ctx.strokeStyle = ink(.8); ctx.lineWidth = 1.1; ctx.beginPath(); ctx.ellipse(.8, hy + .6, 6.4, 7, 0, -.6, 2.4); ctx.stroke();
+  // fringe and bun with a hairpin
+  ctx.fillStyle = ink(.95); ctx.beginPath(); ctx.moveTo(-6.4, hy + 1); ctx.quadraticCurveTo(-6, hy - 8.5, 1.5, hy - 7.6); ctx.quadraticCurveTo(7, hy - 6.5, 7.6, hy - 1.5); ctx.quadraticCurveTo(4, hy - 4.6, 1, hy - 3.6); ctx.quadraticCurveTo(-2.5, hy - 2.2, -6.4, hy + 1); ctx.fill();
+  blob(ctx, -4.6, hy - 9.4, 4.6, 4.1, ink(.96));
+  ctx.strokeStyle = 'rgba(200,160,80,1)'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(-11, hy - 7.5); ctx.lineTo(1.5, hy - 12); ctx.stroke(); blob(ctx, 1.8, hy - 12.1, 1.3, 1.3, rgba(PAL.vermil, 1));
+  // eye
+  ctx.strokeStyle = ink(.95); ctx.fillStyle = ink(.95);
+  if (hurt) { ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(2.6, hy - 1.2); ctx.lineTo(4.6, hy + .2); ctx.lineTo(2.6, hy + 1.4); ctx.stroke(); }
+  else if (blinkOn) { ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(2.4, hy + .4); ctx.quadraticCurveTo(3.8, hy + 1.2, 5, hy + .3); ctx.stroke(); }
+  else { blob(ctx, 3.8, hy + .2, 1.15, 1.55, ink(.95)); blob(ctx, 4.1, hy - .4, .4, .4, 'rgba(255,255,255,.9)'); }
+  blob(ctx, 4.6, hy + 3.4, 1.7, .9, 'rgba(222,120,110,.45)');
   ctx.restore();
   ctx.globalAlpha = 1;
 }

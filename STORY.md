@@ -59,3 +59,16 @@ The bell puzzles in the bell-tower scroll are the same 108 strikes. The faded fi
 - The empty pavilion, then the wraith.
 - **Epilogue:** Yunsou wakes to find the snow has stopped and A-Yin sitting in the pavilion. At last he knows whom to paint there: beside her, Kutong playing; across from him, himself, listening.
 - **True ending (all pages found):** he inscribes "弦外有知音" (beyond the strings, a kindred spirit).
+
+## Creatures (bestiary canon, `BESTIARY` in `js/story.js`)
+
+| Creature | What it is |
+|---|---|
+| 墨灵 Ink Wisp | One grain of a burned painting's ash; remembers one note. |
+| 面魇 Masked Wraith | Thick ash that remembers a whole phrase; its paper opera mask is one Yunsou painted on a fan after taking Kutong to the opera. (The generic word 墨魇 "ink wraith" still covers them in hints; **the** Ink Wraith is the final boss.) |
+| 墨鸦 Ink Crow | Yunsou's crows: "They fly over to check on you for me." Still looking for Kutong's window. |
+| 砚灵 Inkstone Spirit | The inkstone Kutong bought Yunsou with his first fee; the ash fell into it; it spits the words never said. |
+| 滴墨 Ink Drips | In his last years Yunsou's hand shook; ink fell before the brush reached paper. |
+| 墨雾 Ink Fog | Yunsou's sighs over the blank paper on winter nights. |
+
+Villagers react to progress (melodies, guardians calmed, pages, ending) via `TALK` in `js/story.js`. They live inside the scroll but remember the world outside it; after the ending they sense it ("someone laughing outside the painting").

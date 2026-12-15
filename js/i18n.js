@@ -61,8 +61,8 @@ const STR = {
 };
 
 const MELODIES = {
-  water: { seq: [0, 1, 2, 1], name: { zh: '流水', en: 'Flowing Water' }, desc: { zh: '令近处之水涨落。', en: 'Raises or lowers nearby water.' }, color: [70, 130, 150] },
-  wind: { seq: [2, 4, 3, 4], name: { zh: '清风', en: 'Clear Breeze' }, desc: { zh: '唤起上升之风，吹散墨雾。每次腾空可用一回。', en: 'Calls a rising wind and clears ink fog. Once per leap.' }, color: [96, 150, 110] },
+  water: { seq: [0, 1, 2, 1], name: { zh: '流水', en: 'Flowing Water' }, desc: { zh: '令近处之水涨落。', en: 'Raises or lowers water nearby.' }, color: [70, 130, 150] },
+  wind: { seq: [2, 4, 3, 4], name: { zh: '清风', en: 'Clear Breeze' }, desc: { zh: '唤起上升之风，吹散墨雾。每次腾空可用一回。', en: 'Calls up a rising wind and clears ink fog. Once per leap.' }, color: [96, 150, 110] },
   mountain: { seq: [4, 3, 1, 0], name: { zh: '高山', en: 'High Mountains' }, desc: { zh: '令近处的石柱升降。', en: 'Raises or lowers nearby stone pillars.' }, color: [176, 104, 58] },
   moon: { seq: [0, 2, 4, 2], name: { zh: '明月', en: 'Bright Moon' }, desc: { zh: '照见隐匿之物，净化近处墨魇。', en: 'Reveals hidden things and purifies nearby ink wraiths.' }, color: [150, 165, 200] },
 };
@@ -119,7 +119,7 @@ const DIALOG = {
   ],
   fisherAgain: [L('fisher', '靠近水，弹《流水》，水便听你的。', 'Stand near water and play “Flowing Water.” It will listen to you.')],
   cranePre: [
-    L('crane', '小墨点，你从溪边来。我闻到了水声。', 'Little ink drop, you come from the stream. I can smell the water on you.'),
+    L('crane', '小墨点，你从溪边来。我闻到了水声。', 'Little ink drop, you’ve come from the stream. I can smell the water on you.'),
     L('crane', '风是看不见的琴弦。枯桐说，竹林里每一阵风，都是他欠我的一首曲子。', 'Wind is a string no one can see. Kutong said every breeze in this grove was a song he owed me.'),
     L('crane', '后来他病了，弹不动了。云叟就画风，说：“弹不动，就让风替你弹。”', 'Later he fell ill and could not play. So Yunsou painted the wind, and said: “If you can’t play, let the wind play for you.”'),
     L('crane', '我把这阵风还给你。', 'I give that wind back to you.'),
@@ -134,7 +134,7 @@ const DIALOG = {
     L('monk', '……', '…'),
     L('monk', '许久无人敲钟了。我已化作石头，竟还能听见琴音。', 'No one has struck the bell in so long. I have turned to stone, yet I still hear the qin.'),
     L('monk', '枯桐最后一次上山，是来与我道别。他坐在钟下，弹了一曲《高山》。', 'The last time Kutong climbed this mountain, he came to say goodbye. He sat beneath the bell and played “High Mountains.”'),
-    L('monk', '后来云叟也来了，一句话不说，在钟下坐了一整个秋天。下山以后，他把一辈子画的山，一座一座烧掉了。', 'Later Yunsou came. He sat beneath the bell for a whole autumn without a word. When he went home, he burned every mountain he had ever painted, one by one.'),
+    L('monk', '后来云叟也来了，一句话不说，在钟下坐了一整个秋天。下山以后，他把一辈子画的山水，一幅一幅都烧了。', 'Later Yunsou came. He sat beneath the bell for a whole autumn without a word. When he went home, he burned every landscape he had ever painted, one by one.'),
     L('monk', '山不会说话，但它记得。你且听。', 'Mountains cannot speak, but they remember. Listen.'),
   ],
   monkPost: [
@@ -147,14 +147,14 @@ const DIALOG = {
   echoPre: [
     L('echo', '……你来了。', '…You came.'),
     L('echo', '我不是枯桐。我只是他留在雪里的一点余音。', 'I am not Kutong. I am only the last echo he left in the snow.'),
-    L('echo', '我在信里写：“雪停了，你就来。”他走到桥头，又回去了。', 'In my letter I wrote: “When the snow stops, come.” He walked as far as the bridge, and turned back.'),
+    L('echo', '枯桐在信里写：“雪停了，你就来。”云叟走到桥头，又回去了。', 'Kutong wrote in his letter: “When the snow stops, come.” Yunsou walked as far as the bridge, and turned back.'),
     L('echo', '从那以后，每个冬夜他都对着空纸说：“雪还没停。等雪停了，我就去。”', 'Ever since, every winter night, he tells an empty sheet: “The snow hasn’t stopped. When it stops, I’ll go.”'),
-    L('echo', '雪一直没有停。', 'The snow never stopped.'),
+    L('echo', '可他心里的雪，一直没有停。', 'But in his heart, the snow never stopped.'),
     L('echo', '这是最后一首。月亮出来的时候，藏起来的东西都会被看见。', 'This is the last one. When the moon comes out, everything hidden can be seen.'),
   ],
   echoPost: [
-    L('echo', '替我告诉他——', 'Tell him for me —'),
-    L('echo', '琴在山河里。我从未离开。', 'The qin lives in the mountains and rivers. I never left.'),
+    L('echo', '这是他留在雪里的最后一句话。替他带给云叟——', 'These are the last words he left in the snow. Carry them to Yunsou —'),
+    L('echo', '“琴在山河里。我从未离开。”', '“The qin lives in the mountains and rivers. I never left.”'),
     L('echo', '去那座空亭吧。他在那里等着，只是自己不知道。', 'Go to the empty pavilion. He is waiting there, though he does not know it.'),
   ],
   echoAgain: [L('echo', '月亮会替你照路。', 'The moon will light your way.')],
@@ -178,7 +178,7 @@ const DIALOG = {
     L('wraith', '……原来，那一笔，就是你。', '…So that stroke was you.'),
   ],
   steleTip: [L('narr', '石上刻着一段旋律。站在石碑旁，依次弹出这几个音。', 'A melody is carved into the stone. Stand beside it and play those notes in order.')],
-  moonTip: [L('narr', '有几个音被风雪磨平了。也许月光能照出来。', 'Some notes have been worn away by the snow. Perhaps moonlight could reveal them.')],
+  moonTip: [L('narr', '有几个音被风雪磨平了。也许月光能照出来。', 'Some of the notes have been worn away by snow. Perhaps moonlight could bring them back.')],
 };
 
 const SIGNS = {
@@ -189,7 +189,7 @@ const SIGNS = {
   water: { zh: '池边弹奏《流水》，水会涨落', en: 'Play “Flowing Water” by a pond to raise or lower it' },
   shade: { zh: '大墨魇记得一整句，需按顺序弹给它听', en: 'Larger wraiths remember a whole phrase — play it back in order' },
   wind: { zh: '崖下弹奏《清风》，乘风而上', en: 'Play “Clear Breeze” below a cliff to ride the wind' },
-  codex: { zh: 'Tab 打开卷轴，可查看已习曲谱', en: 'Press Tab to open the Archive and review melodies' },
+  codex: { zh: 'Tab 打开卷轴：曲谱、残页、图鉴', en: 'Press Tab to open the Archive: melodies, pages and bestiary' },
   strike: { zh: 'F 或 X 挥琴横扫，击退墨灵；空中按住 ↓ 再挥，可借墨灵与荆棘弹起\n琴身只能逼退它们，唯有琴音能让它们安息', en: 'F or X to swing the qin; hold ↓ in the air to strike down and bounce off wisps and thorns\nIts body only pushes ink away — only its voice can lay it to rest' },
   pillar: { zh: '奏《高山》，令石柱升降', en: 'Play “High Mountains” to raise or lower pillars' },
   moon: { zh: '奏《明月》，照见隐匿的石台', en: 'Play “Bright Moon” to reveal hidden platforms' },
@@ -201,7 +201,7 @@ const SIGNS_TOUCH = {
   jump: { zh: '点右下大圆键 跳跃', en: 'Tap the big button (bottom right) to jump' },
   note: { zh: '点右侧 宫 商 角 徵 羽 弹奏\n墨灵是画灰所化，头顶是它记得的音——弹给它听，它便安息', en: 'Tap Gong Shang Jue Zhi Yu on the right to play\nWisps are ash from burned paintings; each remembers one note — play it and they rest' },
   glide: { zh: '空中按住跳跃键，以袖御风，缓缓滑翔', en: 'Hold jump in the air to glide on your sleeves' },
-  codex: { zh: '点右上卷轴图标，可查看已习曲谱', en: 'Tap the scroll icon (top right) to review melodies' },
+  codex: { zh: '点右上卷轴图标：曲谱、残页、图鉴', en: 'Tap the scroll icon (top right): melodies, pages and bestiary' },
   strike: { zh: '点跳跃键旁的「琴」挥琴横扫；下落时正下方有墨灵或荆棘，会自动向下挥琴弹起\n琴身只能逼退它们，唯有琴音能让它们安息', en: 'Tap 琴 beside jump to swing the qin; while falling onto wisps or thorns it strikes down and bounces\nIts body only pushes ink away — only its voice can lay it to rest' },
 };
 const STR_TOUCH = {
@@ -248,7 +248,7 @@ const CREDITS = [
   ['', ''],
   [{ zh: '设计 · 程序 · 绘画 · 作曲', en: 'Design · Code · Painting · Music' }, { zh: '（你的名字）', en: '(Your Name)' }],
   [{ zh: '一切画面皆为程序水墨实时绘制', en: 'Every image is painted procedurally in ink' }, ''],
-  [{ zh: '一切声音皆为程序合成之古琴与箫', en: 'Every sound is a synthesized qin and xiao' }, ''],
+  [{ zh: '一切声音皆由程序合成', en: 'Every sound is synthesized in code' }, ''],
   ['', ''],
   [{ zh: '字体', en: 'Fonts' }, 'Ma Shan Zheng · LXGW WenKai (SIL OFL 1.1)'],
   [{ zh: '三维渲染', en: '3D rendering' }, 'three.js (MIT License)'],

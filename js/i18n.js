@@ -8,6 +8,13 @@ const STR = {
   subtitle: { zh: 'Beyond the Strings', en: '弦外' },
   anyKey: { zh: '按任意键展卷', en: 'Press any key to unroll the scroll' },
   loading: { zh: '研墨中……', en: 'Grinding ink…' },
+  gMiss: { zh: '音错了，它又警觉起来', en: 'A wrong note — it is on guard again.' },
+  wayOpen: { zh: '前路已开', en: 'The way ahead is open.' },
+  gHint_carp: { zh: '提示：奏《流水》让潭水涨起，墨鲤便会浮出水面', en: 'Hint: play “Flowing Water” to raise the pool and bring the carp to the surface.' },
+  gHint_kite: { zh: '提示：奏《清风》吹乱墨鸢的翅膀，它便会坠下', en: 'Hint: play “Clear Breeze” to tangle the kite’s wings and bring it down.' },
+  gHint_lion: { zh: '提示：奏《高山》升起石柱，引石狻撞上去', en: 'Hint: play “High Mountains” to raise the pillars, then lure the lion into charging them.' },
+  gHint_wolf: { zh: '提示：奏《明月》照出雪狼的身形', en: 'Hint: play “Bright Moon” to light up the wolf.' },
+  bellsOpen: { zh: '钟声齐鸣，门开了', en: 'The bells ring as one. A gate opens.' },
   loadFail: { zh: '画卷展开失败（设备内存不足），轻触或按回车返回标题', en: 'Could not unroll this scroll (device out of memory). Tap or press Enter to return to the title.' },
   newGame: { zh: '展卷新游', en: 'New Journey' },
   cont: { zh: '续读', en: 'Continue' },
@@ -63,6 +70,20 @@ const CHAPTERS = [
   { num: { zh: '第三卷', en: 'Scroll III' }, name: { zh: '秋 · 寺', en: 'Autumn Temple' }, verse: { zh: '一山一寺一钟声', en: 'One mountain, one temple, one bell.' } },
   { num: { zh: '第四卷', en: 'Scroll IV' }, name: { zh: '冬 · 岭', en: 'Winter Ridge' }, verse: { zh: '雪落无声人未归', en: 'Snow falls without a sound. He has not come home.' } },
   { num: { zh: '终卷', en: 'Final Scroll' }, name: { zh: '空 · 亭', en: 'The Empty Pavilion' }, verse: { zh: '弦断处，山河犹在', en: 'Where the string broke, the mountains and rivers remain.' } },
+];
+
+// the nine scrolls: each chapter has two parts, then the finale
+const PART_A = { zh: '上', en: 'Part One' }, PART_B = { zh: '下', en: 'Part Two' };
+const SCROLLS = [
+  { part: PART_A, sub: { zh: '溪醒', en: 'The Stream Wakes' } },
+  { part: PART_B, sub: { zh: '鲤潭', en: 'The Carp Pool' }, verse: { zh: '潭深不见底，墨鲤水中眠', en: 'The pool has no bottom; an ink carp sleeps below.' } },
+  { part: PART_A, sub: { zh: '竹径', en: 'The Bamboo Path' } },
+  { part: PART_B, sub: { zh: '鸢峰', en: 'Kite Peak' }, verse: { zh: '一线风筝断，满山竹叶鸣', en: 'A kite string snapped; the whole mountain of bamboo rustled.' } },
+  { part: PART_A, sub: { zh: '石阶', en: 'The Stone Steps' } },
+  { part: PART_B, sub: { zh: '钟楼', en: 'The Bell Tower' }, verse: { zh: '钟在楼头，石狮守夜', en: 'The bell hangs in the tower; a stone lion keeps the night.' } },
+  { part: PART_A, sub: { zh: '雪岭', en: 'The Snow Ridge' } },
+  { part: PART_B, sub: { zh: '寒湖', en: 'The Frozen Lake' }, verse: { zh: '湖冰千尺，狼影一行', en: 'A thousand feet of lake ice, and one line of wolf tracks.' } },
+  { sub: null },
 ];
 
 const SPEAKER = {

@@ -32,8 +32,11 @@ class Player {
     if (holding && this.vy > PHYS.GLIDE && !this.onGround) { this.vy = Math.max(PHYS.GLIDE, this.vy - 4000 * dt); this.gliding = true; }
     if (this.vy > PHYS.MAXFALL) this.vy = PHYS.MAXFALL;
     if (this.lift > 0) this.lift -= dt;
-    // ride moving platforms
-    if (this.ground && this.ground.dy) this.y += this.ground.dy;
+    // wind column: steady rise while inside
+    const dr = world.draftAt && world.draftAt(this);
+    if (dr) { this.vy = Math.max(-460, this.vy - 4200 * dt); this.lift = .1; this.onGround = false; this.ground = null; this.inDraft = true; } else this.inDraft = false;
+    // ride moving platforms (once per world tick even though we sub-step)
+    if (this.ground && this.carriedAt !== world.t) { this.carriedAt = world.t; if (this.ground.dy) this.y += this.ground.dy; if (this.ground.dx) this.x += this.ground.dx; }
     const cols = world.colliders();
     this.collide(dt, cols);
     if (this.onGround && !this.wasGround) { SND.land(); this.windUsed = false; if (this.vyLand > 500) this.game.fx.dust(this.x, this.y, 6); }

@@ -40,8 +40,10 @@ On phones and tablets the game runs in landscape (a rotate prompt shows in portr
 
 ## Content / 内容
 
-* 5 chapters (Spring Stream, Summer Bamboo, Autumn Temple, Winter Ridge, The Empty Pavilion), ~45–75 minutes.
-* 4 teachers, 12 lost pages of backstory, a three‑phase final encounter (purify → call‑and‑response → play all four melodies), prologue & epilogue cutscenes, credits.
+* 5 chapters told across 9 scrolls: each season has two scrolls (the second ends in a guardian fight), then the finale, The Empty Pavilion. Roughly 2 hours (estimate).
+* 4 teachers, 8 villagers with their own small stories, 28 lost pages (8 are gifts, 4 are hidden behind melodies you learn later), a three‑phase final encounter (purify → call‑and‑response → play all four melodies), prologue, 4 interludes in the painter's study, epilogue, and a true ending for collecting every page.
+* 4 chapter guardians — Ink Carp, Ink Kite, Stone Lion, Snow Wolf. Each is exposed with that chapter's melody (raise the pond, call the wind, raise pillars in the lion's path, moonlight), then must be answered note for note in a call‑and‑response.
+* Musical mechanics on top of the four melodies: qin strings that become bridges when you play their note, bell groups that open gates when rung together, drifting clouds, updraft columns, ink drips, diving crows.
 * Full Chinese / English text, keyboard + gamepad, autosave at lanterns, 7 achievements wired to Steam.
 * All art is painted procedurally at load time (mountains with 披麻皴 strokes, pines, bamboo, willows, temples). Black‑and‑white ink until you learn each chapter's melody, then the chapter blooms into 青绿山水 color.
 * All audio is synthesized live: Karplus‑Strong guqin with slides and vibrato, xiao flute, bells, ambience, and composed pentatonic scores for each chapter.
@@ -55,7 +57,11 @@ js/util.js          math, RNG, noise
 js/i18n.js          all text: UI, dialogue, lore, credits (zh / en)
 js/audio.js         qin / xiao / bell synthesis, ambience, music sequencer
 js/paint.js         procedural ink brush, mountains, trees, buildings, characters
-js/levels.js        level layouts (5 chapters)
+js/levels.js        level layouts (9 scrolls)
+js/story.js         added story text: villagers, guardians, interludes, extra pages
+js/guardian.js      the four chapter guardians
+js/paint2.js        drawing for villagers, crows, strings, bells, clouds, drafts, drips
+js/touch.js         on-screen touch controls
 js/world.js         themes, level runtime, pre‑painting
 js/player.js        movement, glide, collision
 js/fx.js            particles

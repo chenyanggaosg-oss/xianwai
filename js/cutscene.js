@@ -84,7 +84,8 @@ function wrapText(ctx, text, x, y, maxW, lh) {
     let line = '';
     for (const w of words) {
       const test = line ? (LANG === 'zh' ? line + w : line + ' ' + w) : w;
-      if (ctx.measureText(test).width > maxW && line) { out.push(line); line = w; } else line = test;
+      // kinsoku: closing punctuation never starts a line (it may hang past the margin)
+      if (ctx.measureText(test).width > maxW && line && !(LANG === 'zh' && '，。、；：！？”’）》」…'.includes(w))) { out.push(line); line = w; } else line = test;
     }
     out.push(line);
   }
@@ -114,11 +115,64 @@ function makePrologue(game, done) {
   };
   return new Cutscene(game, PROLOGUE, [P0, P1, P2], i => i < 3 ? 0 : i < 5 ? 1 : 2, done, { dur: 6.2 });
 }
+// Yunsou's study at night; the scroll on the wall has regained colour up to `progress` (0–1)
+function paintStudy(progress, ch) {
+  const c = makeCanvas(VW * RS, VH * RS), x = c.getContext('2d');
+  x.scale(RS, RS);
+  x.drawImage(GAME.paper, 0, 0, VW, VH);
+  const wall = x.createLinearGradient(0, 0, 0, VH); wall.addColorStop(0, 'rgba(44,36,30,.92)'); wall.addColorStop(1, 'rgba(24,20,18,.96)');
+  x.fillStyle = wall; x.fillRect(0, 0, VW, VH);
+  // window
+  const wx = 90, wy = 110, ww = 260, wh = 300;
+  const sky = [['rgba(60,70,80,1)', 'rgba(90,100,110,1)'], ['rgba(150,180,170,1)', 'rgba(200,214,200,1)'], ['rgba(170,120,80,1)', 'rgba(220,180,130,1)'], ['rgba(30,36,56,1)', 'rgba(70,80,100,1)']][ch];
+  const sg = x.createLinearGradient(0, wy, 0, wy + wh); sg.addColorStop(0, sky[0]); sg.addColorStop(1, sky[1]); x.fillStyle = sg; x.fillRect(wx, wy, ww, wh);
+  x.strokeStyle = 'rgba(70,50,34,1)'; x.lineWidth = 10; x.strokeRect(wx, wy, ww, wh);
+  x.lineWidth = 4; for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(wx + ww * i / 4, wy); x.lineTo(wx + ww * i / 4, wy + wh); x.stroke(); x.beginPath(); x.moveTo(wx, wy + wh * i / 4); x.lineTo(wx + ww, wy + wh * i / 4); x.stroke(); }
+  // the scroll on the wall: ink on the right, colour returning from the left
+  const fx = 470, fy = 80, fw = 620, fh = 340;
+  const inkS = paintScene({ colored: false, pavilion: [880, 590, .9], seed: 21 }), colS = paintScene({ colored: true, pavilion: [880, 590, .9], seed: 21 });
+  x.fillStyle = 'rgba(120,80,50,1)'; x.fillRect(fx - 14, fy - 22, fw + 28, 14); x.fillRect(fx - 14, fy + fh + 8, fw + 28, 14);
+  x.drawImage(inkS, fx, fy, fw, fh);
+  x.save(); x.beginPath(); x.rect(fx, fy, fw * progress, fh); x.clip(); x.drawImage(colS, fx, fy, fw, fh); x.restore();
+  inkS.width = inkS.height = 0; colS.width = colS.height = 0;
+  x.strokeStyle = 'rgba(60,40,26,1)'; x.lineWidth = 3; x.strokeRect(fx, fy, fw, fh);
+  // desk, lamp, painter
+  x.fillStyle = 'rgba(58,38,26,1)'; x.fillRect(120, 560, 1040, 26); x.fillRect(160, 586, 20, 134); x.fillRect(1100, 586, 20, 134);
+  const lamp = x.createRadialGradient(300, 520, 10, 300, 520, 520); lamp.addColorStop(0, 'rgba(255,200,120,.45)'); lamp.addColorStop(.5, 'rgba(255,190,110,.12)'); lamp.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = lamp; x.fillRect(0, 0, VW, VH);
+  x.fillStyle = 'rgba(180,120,70,1)'; x.fillRect(288, 500, 24, 60); blob(x, 300, 494, 9, 12, 'rgba(255,220,150,.95)');
+  paintSeatedFigure(x, 560, 560, 1.9, { beard: true, brush: true, robe: 'rgba(214,206,190,.97)' });
+  return c;
+}
+function makeInterlude(game, ch, done) {
+  const study = { c: paintStudy((ch + 1) / 4, ch), dyn: (ctx, lt) => {
+    ctx.save(); ctx.beginPath(); ctx.rect(90, 110, 260, 300); ctx.clip();
+    for (let i = 0; i < 40; i++) {
+      const sd = i * 97.13, px = 90 + ((sd * 13.7) % 260), sp = [420, 14, 40, 55][ch];
+      const py = 110 + (((sd * 7.1) + lt * sp) % 300);
+      if (ch === 0) { ctx.strokeStyle = 'rgba(200,210,220,.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 4, py + 18); ctx.stroke(); }
+      else if (ch === 1) { if (i < 10) blob(ctx, px + Math.sin(lt + i) * 10, 110 + ((sd * 3.3) % 300) + Math.cos(lt * .8 + i) * 8, 2.2, 2.2, `rgba(255,240,150,${.4 + .4 * Math.sin(lt * 3 + i)})`); }
+      else if (ch === 2) { if (i < 14) blob(ctx, px + Math.sin(lt * 1.5 + i) * 16, py, 4, 2.5, 'rgba(196,90,40,.85)'); }
+      else blob(ctx, px + Math.sin(lt + i) * 8, py, 2.2, 2.2, 'rgba(250,250,255,.9)');
+    }
+    ctx.restore();
+  } };
+  const scenes = [
+    { colored: true, pavilion: [820, 570, 1.1], figures: [{ dx: -30, qin: true }], seed: 3 },
+    { colored: true, pavilion: [760, 570, 1.05], figures: [{ dx: 30, beard: true }], seed: 12, water: false },
+    { colored: true, pavilion: [640, 580, 1], figures: [{ dx: 26, beard: true }], seed: 25, water: false },
+    { colored: false, night: true, snow: true, pavilion: [700, 590, 1], figures: [{ dx: 30, beard: true }], seed: 31, sun: false },
+  ];
+  const mem = { c: paintScene(scenes[ch]) };
+  return new Cutscene(game, INTERLUDES[ch], [study, mem], i => i < 2 ? 0 : 1, done, { dur: 5.6 });
+}
 function makeEpilogue(game, done) {
   const base = paintScene({ colored: false, pavilion: [640, 560, 1.2], seed: 9, sun: false });
   const E0 = { c: base, dyn: (ctx, lt) => { const k = clamp(lt / 5, 0, 1); for (let i = 0; i < 14; i++) { const a = i / 14 * TAU + lt * .2; const d = 40 + k * 380; blob(ctx, 640 + Math.cos(a) * d, 300 + Math.sin(a) * d * .5, 70 * (1 - k) + 6, 40 * (1 - k) + 4, ink(.85 * (1 - k))); } } };
   const E1 = { c: paintScene({ colored: true, pavilion: [640, 560, 1.2], figures: [{ dx: -20, qin: true, robe: 'rgba(250,247,240,1)' }], seed: 9 }) };
   const E2 = { c: paintScene({ colored: true, pavilion: [640, 560, 1.2], figures: [{ dx: -34, qin: true }, { dx: 30, qin: false, beard: false }], seed: 9 }) };
   const E3 = { c: paintScene({ colored: true, pavilion: [880, 590, .9], figures: [{ dx: -34, qin: true }, { dx: 30 }], seed: 21 }) };
-  return new Cutscene(game, EPILOGUE, [E0, E1, E2, E3], i => i, done, { dur: 7 });
+  const all = PAGES.every((_, i) => game.save.scrolls.includes(i));
+  const lines = all ? EPILOGUE.concat(TRUE_END) : EPILOGUE;
+  return new Cutscene(game, lines, [E0, E1, E2, E3], i => Math.min(i, 3), done, { dur: 7 });
 }

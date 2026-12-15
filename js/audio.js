@@ -309,6 +309,12 @@ const TRACKS = {
     B: 'A3:.5 C4:.5 D4:.5 E4:.5 G4:1 E4:1 A4:.5 G4:.5 E4:.5 D4:.5 E4:2 C5:1 A4:1 G4:1 E4:1 A4:4',
     form: ['A', 'B', 'A', 'B'], bass: ['A2', 'A2', 'G2', 'E2'],
   },
+  guardian: {
+    bpm: 92, xiao: false, ostinato: true,
+    A: 'D4:.5 D4:.5 A4:1 G4:.5 A4:.5 C5:1 A4:1 G4:.5 E4:.5 D4:1 r:.5 E4:.5 G4:1 A4:1 G4:.5 E4:.5 D4:2',
+    B: 'A4:.5 C5:.5 D5:1 C5:.5 A4:.5 G4:1 A4:.5 G4:.5 E4:1 D4:1 E4:.5 G4:.5 A4:1 C5:1 A4:1 G4:.5 E4:.5 D4:2',
+    form: ['A', 'A', 'B', 'A'], bass: ['D2', 'D2', 'A2', 'C3'],
+  },
   ending: {
     bpm: 56, xiao: true, xiaoLead: true,
     A: 'A3:1 C4:.5 D4:.5 E4:2 G4:1 E4:.5 D4:.5 E4:2 C4:1 D4:1 E4:1 G4:1 A4:3 r:1',

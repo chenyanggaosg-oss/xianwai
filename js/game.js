@@ -51,11 +51,27 @@ class Input {
 const SAVE_KEY = 'xianwai_save_v1';
 function defaultSave(prevSettings, prevAch) {
   return {
-    chapter: 0, cp: 0, melodies: [], scrolls: [], done: [], started: false, finished: false, ach: prevAch || [],
+    v: 2, chapter: 0, cp: 0, melodies: [], scrolls: [], done: [], started: false, finished: false, ach: prevAch || [], guardians: [],
     settings: prevSettings || { music: .7, sfx: .8, lang: (navigator.language || 'zh').startsWith('zh') ? 'zh' : 'en', full: false },
   };
 }
-function loadSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.settings) return Object.assign(defaultSave(), s); } catch (e) { } return defaultSave(); }
+function loadSave() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (s && s.settings) {
+      const o = Object.assign(defaultSave(), s);
+      if (s.v !== 2) {   // v1 saves counted 5 chapters; v2 counts 9 scrolls (each chapter has two parts)
+        const map = c => Math.min(8, c * 2);
+        o.done = [...new Set((o.done || []).flatMap(c => c >= 4 ? [8] : [c * 2]))];
+        o.chapter = map(o.chapter || 0); o.cp = 0; o.v = 2;
+      }
+      return o;
+    }
+  } catch (e) { }
+  return defaultSave();
+}
+// GAME.chapter / save.chapter count scrolls (LEVELS index); LEVELS[i].chapter is the story chapter 0–4
+const chOf = i => LEVELS[clamp(i, 0, LEVELS.length - 1)].chapter;
 
 const NATIVE = window.xwNative || null;
 
@@ -147,7 +163,7 @@ class Game {
   toTitle() {
     this.state = 'title'; this.fade = 1; this.fadeTarget = 0; this.titleIdx = 0; this.fx.clear();
     if (!this.titleArt) this.titleArt = paintScene({ colored: false, pavilion: [960, 600, .8], seed: 5 });
-    SND.music.play('title', 1); SND.setAmbience('title');
+    SND.music?.play('title', 1); SND.setAmbience('title');
     this.world = null; this.boss = null;
   }
   titleItems() {
@@ -169,18 +185,18 @@ class Game {
   }
   newGame() {
     this.save = defaultSave(this.save.settings, this.save.ach); this.save.started = true; this.persist();
-    SND.music.play('title', .3);
+    SND.music?.play('title', .3);
     this.state = 'cutscene'; this.fade = 1; this.fadeTarget = 0;
     this.cut = makePrologue(this, () => this.showCard(0, 0));
   }
-  continueGame() { this.showCard(Math.min(this.save.chapter, 4), this.save.cp); }
+  continueGame() { this.showCard(Math.min(this.save.chapter, LEVELS.length - 1), this.save.cp); }
 
   // ---------- chapter card / loading ----------
   showCard(ch, cp) {
     if (this.titleArt) { this.titleArt.width = this.titleArt.height = 0; this.titleArt = null; }
     if (this.cut) { (this.cut.panels || []).forEach(p => { if (p && p.c && p.c.getContext) p.c.width = p.c.height = 0; }); this.cut = null; }
     this.state = 'card'; this.card = { ch, cp, t: 0, loaded: false }; this.fade = 0; this.fadeTarget = 0;
-    SND.music.stop();
+    SND.music?.stop();
   }
   updateCard(dt, inp) {
     const c = this.card; c.t += dt;
@@ -228,13 +244,13 @@ class Game {
     W.npcs.forEach(n => { if (n.melody && this.save.melodies.includes(n.melody)) { n.met = true; n.awake = true; } });
     W.triggers.forEach(t => { if (cp > 0 && W.cps[cp] && t.x < W.cps[cp].x) t.done = true; });
     this.fadeTarget = 0; this.bloomTarget = null;
-    this.fx.clear(); this.noteBuf = []; this.script = null; this.scriptBusy = false; this.dialog = null; this.teach = null; this.banner = null; this.boss = null; this.pageView = null; this.exiting = false; this.respawnT = 0;
+    this.fx.clear(); this.noteBuf = []; this.script = null; this.scriptBusy = false; this.dialog = null; this.teach = null; this.banner = null; this.boss = null; this.guardian = null; this.pageView = null; this.exiting = false; this.respawnT = 0;
     this.snapCam();
   }
   startLevelAudio() {
     const def = LEVELS[this.chapter];
     const learned = def.melody && this.save.melodies.includes(def.melody);
-    SND.music.play(def.music, learned ? 1 : .3); SND.setAmbience(def.theme);
+    SND.music?.play(def.music, learned ? 1 : .3); SND.setAmbience(def.theme);
   }
 
   // ---------- play ----------
@@ -253,6 +269,7 @@ class Game {
     for (let s = 0; s < steps; s++) P.update(dt / steps, inp, W, frozen);
     if (this.teach) this.updateTeach(dt);
     if (this.boss) this.boss.update(dt);
+    if (this.guardian) this.guardian.update(dt);
     this.interactions(dt, inp);
     if (this.respawnT > 0) {
       const before = this.respawnT; this.respawnT -= dt;
@@ -276,6 +293,7 @@ class Game {
     const pr = P.rect();
     for (const th of W.thorns) if (overlap(pr, th)) this.hurt(th.x + th.w / 2);
     for (const e of W.enemies) if (!e.dead && e.dying <= 0 && Math.hypot(e.x - pcx, e.y - pcy) < e.r + 13) this.hurt(e.x);
+    for (const d of W.drips) if (d.drop && d.drop.warn <= 0 && Math.abs(d.x - P.x) < 16 && d.drop.y > P.y - P.h - 6 && d.drop.y < P.y + 4) { this.hurt(d.x); d.drop = null; }
     // checkpoints
     W.cps.forEach((c, i) => {
       if (!c.lit && Math.abs(P.x - c.x) < 46 && Math.abs(P.y - c.y) < 90) {
@@ -287,15 +305,23 @@ class Game {
     for (let i = W.scrolls.length - 1; i >= 0; i--) {
       const s = W.scrolls[i];
       if (Math.hypot(s.x - pcx, s.y - pcy) < 34) {
-        W.scrolls.splice(i, 1); this.save.scrolls.push(s.idx); this.persist(); SND.pickup(); this.fx.burst(s.x, s.y, true, 14, [240, 210, 150]);
-        this.pageView = { idx: s.idx, t: 0 };
-        if (this.save.scrolls.length >= PAGES.length) this.achieve('ACH_PAGES');
+        W.scrolls.splice(i, 1); this.givePage(s.idx, s.x, s.y);
       }
     }
     // npcs
     this.nearNpc = null;
     for (const n of W.npcs) {
       const d = Math.abs(n.x - P.x), dy = Math.abs(n.y - P.y);
+      if (d < 150 && dy < 120 && n.folk) {
+        if (!this.dialog && !this.script) {
+          this.nearNpc = n;
+          if (inp.pressed('interact')) {
+            const first = !n.met; n.met = true; n.awake = true;
+            this.say(first ? n.pre : n.again, () => { if (first && n.gift != null && !this.save.scrolls.includes(n.gift)) this.givePage(n.gift, n.x, n.y - 60); });
+          }
+        }
+        continue;
+      }
       if (d < 150 && dy < 120) {
         if (!n.met && n.melody && !this.save.melodies.includes(n.melody) && !this.script && !this.dialog) {
           n.met = true; n.awake = true;
@@ -311,12 +337,35 @@ class Game {
     for (const t of W.triggers) if (!t.done && P.x > t.x && !this.dialog && !this.script) { t.done = true; this.say(t.dialog); }
     W.steles.forEach(s => s.near = Math.abs(s.x - P.x) < 200 && Math.abs(s.y - P.y) < 160);
     if (W.exit && Math.abs(P.x - W.exit.x) < 26 && P.onGround && Math.abs(P.y - W.exit.y) < 20) this.completeChapter();
+    const gd = W.guardianDef;
+    if (gd && !this.guardian && P.x > gd.trigger && !this.dialog && !this.script) {
+      this.guardian = new Guardian(this, gd); this.guardian.start();
+      SND.music?.play('guardian', 1);
+    }
     if (W.arena && !this.boss && P.x > W.arena.trigger) {
       W.walls = [{ x: W.arena.x0 - 40, y: -600, w: 40, h: 1600 }, { x: W.arena.x1, y: -600, w: 40, h: 1600 }];
       this.boss = new Boss(this, W.arena); this.boss.start();
-      SND.music.play('finale', 1); this.lockCam = true;
+      SND.music?.play('finale', 1); this.lockCam = true;
     }
   }
+  givePage(idx, x, y) {
+    if (!this.save.scrolls.includes(idx)) this.save.scrolls.push(idx);
+    this.persist(); SND.pickup(); this.fx.burst(x, y, true, 14, [240, 210, 150]);
+    this.pageView = { idx, t: 0 };
+    if (PAGES.every((_, i) => this.save.scrolls.includes(i))) this.achieve('ACH_PAGES');
+  }
+  guardianDone(G) {
+    const W = this.world; W.walls = []; this.guardian = G;
+    const idx = this.chapter;
+    if (!this.save.guardians.includes(idx)) this.save.guardians.push(idx);
+    this.achieve(['ACH_G1', 'ACH_G2', 'ACH_G3', 'ACH_G4'][LEVELS[idx].chapter]);
+    this.persist(); SND.music?.play(LEVELS[idx].music, 1);
+    this.bloomTarget = 1;
+    this.fx.sparkles(this.player.x, this.player.y - 120, 600, 90);
+    // the way on opens beyond the arena
+    this.toast(tr(STR.wayOpen));
+  }
+  bellsFaded(b) { if (this.world && this.world.bells.some(q => q.gate === b.gate && q.lit > 0)) return; SND.noiseHit({ f0: 300, f1: 120, dur: .5, vel: .06, type: 'lowpass' }); }
   fall() { this.player.hp = 0; SND.hurt(); this.shake = 6; this.respawnT = 1.2; }
   hurt(fromX) {
     const P = this.player;
@@ -329,6 +378,11 @@ class Game {
     const W = this.world, P = this.player;
     let x, y;
     if (this.boss) { x = W.arena.x0 + 120; y = 600; }
+    else if (this.guardian && !this.guardian.done) {
+      const G = this.guardian, d = G.def; x = d.respawn ?? d.x0 + 110; y = G.floor;
+      G.drops.length = 0; G.waves.length = 0; G.move = null; if (G.state !== 'intro' && G.state !== 'talk') { G.call = null; G.state = 'fight'; G.st = 0; G.atkT = 2; G.afterStun(); }
+      W.enemies.forEach(e => { if (e.guard) e.dead = true; });
+    }
     else { const c = W.cps[this.activeCp] || { x: W.def.start[0] - 30, y: W.def.start[1] }; x = c.x + 30; y = c.y; }
     P.x = x; P.y = y; P.vx = P.vy = 0; P.hp = 5; P.inv = 1.2; P.ground = null; P.ribbon.forEach(q => { q.x = q.px = x; q.y = q.py = y - 46; });
     this.snapCam();
@@ -336,14 +390,20 @@ class Game {
   completeChapter() {
     if (this.exiting) return;
     this.exiting = true; this.fadeTarget = 1;
-    const ch = this.chapter;
-    if (!this.save.done.includes(ch)) this.save.done.push(ch);
-    this.achieve(['ACH_CH1', 'ACH_CH2', 'ACH_CH3', 'ACH_CH4'][ch]);
-    const next = ch + 1;
+    const idx = this.chapter, def = LEVELS[idx];
+    if (!this.save.done.includes(idx)) this.save.done.push(idx);
+    if (def.part === 1) this.achieve(['ACH_CH1', 'ACH_CH2', 'ACH_CH3', 'ACH_CH4'][def.chapter]);
+    const next = idx + 1;
     if (next > this.save.chapter) { this.save.chapter = next; this.save.cp = 0; }
     this.persist();
-    SND.music.stop();
-    setTimeout(() => this.showCard(next, 0), 1400);
+    SND.music?.stop();
+    setTimeout(() => {
+      if (def.part === 1 && typeof makeInterlude === 'function') {
+        this.state = 'cutscene'; this.fade = 1; this.fadeTarget = 0; this.world && this.world.dispose(); this.world = null;
+        SND.music?.play('title', .6); SND.setAmbience('title');
+        this.cut = makeInterlude(this, def.chapter, () => this.showCard(next, 0));
+      } else this.showCard(next, 0);
+    }, 1400);
   }
 
   // ---------- notes & melodies ----------
@@ -354,6 +414,7 @@ class Game {
     this.achieve('ACH_FIRST_NOTE');
     if (this.teach) { this.teachNote(i); return; }
     if (this.boss) this.boss.onNote(i);
+    if (this.guardian) this.guardian.onNote(i);
     for (const e of W.enemies) {
       if (e.dead || e.dying > 0 || Math.abs(e.x - P.x) > 380 || Math.abs(e.y - P.y) > 300) continue;
       if (e.seq[e.prog] === i) { e.prog++; if (e.prog >= e.seq.length) this.purify(e); }
@@ -366,10 +427,28 @@ class Game {
         if (s.progress >= s.seq.length) { s.solved = true; const g = W.gates.find(q => q.id === s.gate); if (g) g.opening = true; SND.gate(); this.shake = 5; this.toast(tr(STR.gateOpen)); }
       } else s.progress = s.seq[0] === i ? 1 : 0;
     }
+    for (const q of W.strings) {
+      const cx = clamp(P.x, q.x, q.x + q.w);
+      if (q.note === i && Math.abs(cx - P.x) < 420 && Math.abs(q.y - P.y) < 320) {
+        if (q.on <= 0) { this.fx.ring(q.x + q.w / 2, q.y, q.w * .6, [200, 170, 110], .8, 2); }
+        q.on = 6.5;
+      }
+    }
+    for (const b of W.bells) {
+      if (b.solved || b.note !== i || Math.hypot(b.x - P.x, (b.y - 70) - (P.y - 22)) > 260) continue;
+      b.lit = 11; b.swing = 1; SND.bell(PLAYER_NOTES[i] / 2, { vel: .2, decay: 5 }); this.fx.ring(b.x, b.y - 72, 70, [230, 190, 110], 1, 3);
+      const grp = W.bells.filter(q => q.gate === b.gate);
+      if (grp.every(q => q.lit > 0)) {
+        grp.forEach(q => { q.solved = true; q.lit = 1; });
+        const g = W.gates.find(q => q.id === b.gate); if (g) g.opening = true;
+        SND.gate(); this.shake = 6; this.toast(tr(STR.bellsOpen));
+      }
+    }
     const now = this.t;
     this.noteBuf = this.noteBuf.filter(n => now - n.t < 3.2);
     this.noteBuf.push({ n: i, t: now }); if (this.noteBuf.length > 8) this.noteBuf.shift();
     if (this.boss && this.boss.phase === 2) return;
+    if (this.guardian && (this.guardian.state === 'call' || this.guardian.state === 'answer')) { this.noteBuf = []; return; }
     for (const m of this.save.melodies) {
       const seq = MELODIES[m].seq, b = this.noteBuf;
       if (b.length < seq.length) continue;
@@ -396,6 +475,7 @@ class Game {
         P.vy = -PHYS.WIND; P.lift = .5; P.windUsed = true; P.onGround = false; P.ground = null; P.y -= 2;
         this.fx.windGust(P.x, P.y);
       }
+      for (const d of W.drafts) if (Math.abs(clamp(P.x, d.x, d.x + d.w) - P.x) < 620) { d.on = 8; this.fx.windGust(d.x + d.w / 2, d.bottom - 40); }
       for (const f of W.fogs) if (!f.cleared && Math.abs(f.x + f.w / 2 - P.x) < 540) { f.cleared = true; this.fx.burst(f.x + f.w / 2, P.y - 40, W.bloom > .5, 20, [60, 56, 50]); }
     } else if (kind === 'mountain') {
       for (const p of W.pillars) if (Math.abs(p.x + p.w / 2 - P.x) < 460) p.raised = !p.raised;
@@ -405,6 +485,7 @@ class Game {
       for (const e of W.enemies) if (!e.dead && e.dying <= 0 && Math.hypot(e.x - P.x, e.y - P.y) < 560) this.purify(e);
     }
     if (this.boss) this.boss.onMelody(kind);
+    if (this.guardian) this.guardian.onMelody(kind);
   }
   learn(kind) {
     if (!this.save.melodies.includes(kind)) this.save.melodies.push(kind);
@@ -412,7 +493,7 @@ class Game {
     this.banner = { kind, t: 0, learned: true };
     SND.success();
     this.bloomTarget = 1; this.ensureGfx();
-    SND.music.play(LEVELS[this.chapter].music, 1);
+    SND.music?.play(LEVELS[this.chapter].music, 1);
     this.fx.sparkles(this.player.x, this.player.y - 120, 600, 90);
   }
 
@@ -456,17 +537,18 @@ class Game {
   // ---------- ending ----------
   beginEnding() {
     this.achieve('ACH_END');
+    if (PAGES.every((_, i) => this.save.scrolls.includes(i))) this.achieve('ACH_TRUE');
     this.save.finished = true; this.persist();
-    this.fadeTarget = 1; SND.music.stop();
+    this.fadeTarget = 1; SND.music?.stop();
     setTimeout(() => {
       this.state = 'cutscene'; this.fade = 1; this.fadeTarget = 0;
-      SND.music.play('ending', 1); SND.setAmbience('spring');
+      SND.music?.play('ending', 1); SND.setAmbience('spring');
       this.cut = makeEpilogue(this, () => { this.state = 'credits'; this.credT = 0; this.credArt = this.credArt || paintScene({ colored: true, pavilion: [900, 600, .9], figures: [{ dx: -34, qin: true }, { dx: 30 }], seed: 21 }); });
     }, 1800);
   }
   updateCredits(dt, inp) {
     this.credT += dt;
-    if (this.credT > 34 || (this.credT > 3 && inp.pressed('confirm')) || (inp.down('pause') && this.credT > 1)) { this.save.chapter = 4; this.save.cp = 0; this.persist(); this.toTitle(); }
+    if (this.credT > 34 || (this.credT > 3 && inp.pressed('confirm')) || (inp.down('pause') && this.credT > 1)) { this.save.chapter = LEVELS.length - 1; this.save.cp = 0; this.persist(); this.toTitle(); }
   }
 
   // ---------- camera ----------
@@ -476,6 +558,7 @@ class Game {
     let tx = P.x - VW / 2 + P.facing * 70, ty = P.y - VH * .62;
     let x0 = 0, x1 = W.w - VW;
     if (this.boss) { x0 = W.arena.x0; x1 = W.arena.x1 - VW; }
+    else if (this.guardian && !this.guardian.done) { x0 = this.guardian.def.x0 - 20; x1 = Math.max(x0, this.guardian.def.x1 + 20 - VW); }
     tx = clamp(tx, x0, x1); ty = clamp(ty, 0, W.h - VH);
     c.x += (tx - c.x) * Math.min(1, dt * 4); c.y += (ty - c.y) * Math.min(1, dt * 3.2);
     this.shake = Math.max(0, this.shake - dt * 20);
@@ -518,18 +601,20 @@ class Game {
     if (inp.pressed('back') || inp.pressed('codex')) { this.closeMenu(); return; }
     if (inp.pressed('left')) { m.tab = (m.tab + 2) % 3; m.sel = 0; SND.ui(); }
     if (inp.pressed('right')) { m.tab = (m.tab + 1) % 3; m.sel = 0; SND.ui(); }
-    const n = [4, PAGES.length, 5][m.tab];
+    const n = [4, PAGES.length, LEVELS.length][m.tab], cols = 4;
     if (m.tab === 1) {
-      if (inp.pressed('down')) m.sel = Math.min(n - 1, m.sel + 3); if (inp.pressed('up')) m.sel = Math.max(0, m.sel - 3);
+      if (inp.pressed('down')) m.sel = Math.min(n - 1, m.sel + cols); if (inp.pressed('up')) m.sel = Math.max(0, m.sel - cols);
       if (inp.pressed('interact') || inp.pressed('jump')) { }
     } else { if (inp.pressed('down')) { m.sel = (m.sel + 1) % n; SND.ui(); } if (inp.pressed('up')) { m.sel = (m.sel + n - 1) % n; SND.ui(); } }
     if (m.tab === 1 && (inp.pressed('right') || inp.pressed('left'))) { }
+    if (m.tab === 1 && inp.pressed('right')) { }
     if (m.tab === 2 && inp.pressed('confirm')) {
-      const avail = m.sel <= Math.min(4, this.save.chapter) && (this.save.done.includes(m.sel) || m.sel <= this.save.chapter);
+      const avail = m.sel <= Math.min(LEVELS.length - 1, this.save.chapter);
       if (avail) { SND.uiOk(); this.menuStack = []; this.showCard(m.sel, 0); }
     }
   }
 
+  pageCell(x, top, i) { return [x + 120 + (i % 4) * 122, top - 4 + Math.floor(i / 4) * 56]; }
   // ---------- tap / click on menus (touch & mouse) ----------
   uiTap(gx, gy) {
     const inBox = (x, y, w, h) => gx >= x && gx <= x + w && gy >= y && gy <= y + h;
@@ -540,9 +625,9 @@ class Game {
         if (!inBox(x - 16, y - 8, w + 32, h + 16)) { this.closeMenu(); return true; }
         for (let i = 0; i < 3; i++) { const tx = VW / 2 + (i - 1) * 200; if (inBox(tx - 95, y + 24, 190, 60)) { if (m.tab !== i) { m.tab = i; m.sel = 0; SND.ui(); } return true; } }
         if (m.tab === 0) { for (let i = 0; i < 4; i++) if (inBox(x + 40, top + i * 100 - 45, w - 80, 92)) { m.sel = i; SND.ui(); return true; } }
-        else if (m.tab === 1) { for (let i = 0; i < PAGES.length; i++) { const cx = x + 110 + (i % 3) * 150, cy = top + Math.floor(i / 3) * 92 - 10; if (inBox(cx - 70, cy - 42, 140, 84)) { m.sel = i; SND.ui(); return true; } } }
-        else for (let i = 0; i < CHAPTERS.length; i++) if (inBox(x + 40, top + i * 74 - 34, w - 80, 70)) {
-          if (m.sel === i) { const avail = i <= Math.min(4, this.save.chapter); if (avail) { SND.uiOk(); this.menuStack = []; this.showCard(i, 0); } else SND.fail(); }
+        else if (m.tab === 1) { for (let i = 0; i < PAGES.length; i++) { const [cx, cy] = this.pageCell(x, top, i); if (inBox(cx - 58, cy - 27, 116, 54)) { m.sel = i; SND.ui(); return true; } } }
+        else for (let i = 0; i < LEVELS.length; i++) if (inBox(x + 40, top + i * 46 - 22, w - 80, 46)) {
+          if (m.sel === i) { const avail = i <= Math.min(LEVELS.length - 1, this.save.chapter); if (avail) { SND.uiOk(); this.menuStack = []; this.showCard(i, 0); } else SND.fail(); }
           else { m.sel = i; SND.ui(); }
           return true;
         }
@@ -626,16 +711,17 @@ class Game {
     ctx.fillText('v1.0', VW - 24, VH - 20);
   }
   drawCard(ctx) {
-    const c = this.card, ch = CHAPTERS[c.ch];
+    const c = this.card, ch = CHAPTERS[chOf(c.ch)], sc = SCROLLS[c.ch] || {};
     ctx.drawImage(this.paper, 0, 0, VW, VH);
     const a = clamp(c.t / 1, 0, 1) * (c.loaded ? clamp((5.2 - c.t) / .8, 0, 1) : 1);
     ctx.globalAlpha = a;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '26px XWBody'; ctx.fillStyle = ink(.6); ctx.fillText(tr(ch.num), VW / 2, 220);
+    ctx.font = '26px XWBody'; ctx.fillStyle = ink(.6); ctx.fillText(tr(ch.num) + (sc.part ? '  ·  ' + tr(sc.part) : ''), VW / 2, 220);
     ctx.font = LANG === 'zh' ? '110px XWBrush' : '78px XWBrush'; ctx.fillStyle = ink(.92); ctx.fillText(tr(ch.name), VW / 2, 330);
     brush(ctx, [[VW / 2 - 160, 420], [VW / 2, 414], [VW / 2 + 160, 421]], 3, ink(.5));
-    ctx.font = '26px XWBody'; ctx.fillStyle = ink(.7); ctx.fillText(tr(ch.verse), VW / 2, 470);
-    drawSeal(ctx, VW / 2 + (LANG === 'zh' ? 230 : 300), 300, 44, ['春', '夏', '秋', '冬', '亭'][c.ch]);
+    if (sc.sub) { ctx.font = BF(34); ctx.fillStyle = ink(.82); ctx.fillText(tr(sc.sub), VW / 2, 466); }
+    ctx.font = '24px XWBody'; ctx.fillStyle = ink(.62); ctx.fillText(tr(sc.verse || ch.verse), VW / 2, sc.sub ? 520 : 470);
+    drawSeal(ctx, VW / 2 + (LANG === 'zh' ? 230 : 300), 300, 44, ['春', '夏', '秋', '冬', '亭'][chOf(c.ch)]);
     ctx.globalAlpha = 1;
     if (c.t > 1 && !c.loaded) { ctx.font = '18px XWBody'; ctx.fillStyle = c.failed ? rgba(PAL.vermil, .9) : ink(.45); ctx.fillText(tr(c.failed ? STR.loadFail : STR.loading), VW / 2, 620); }
     ctx.drawImage(this.vignette, 0, 0, VW, VH);
@@ -716,18 +802,24 @@ class Game {
     const col = bloom > .5, snow = !!T.snow, x0 = cam.x - 100, x1 = cam.x + VW + 100;
     const vis = o => o.x + (o.w || 0) > x0 - 200 && o.x < x1 + 200;
     if (W.exit) { const g = ctx.createRadialGradient(W.exit.x, W.exit.y - 98, 0, W.exit.x, W.exit.y - 98, 110); g.addColorStop(0, `rgba(255,236,190,${.35 + Math.sin(t * 2) * .1})`); g.addColorStop(1, 'rgba(255,236,190,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(W.exit.x, W.exit.y - 98, 92, 0, TAU); ctx.fill(); }
+    W.drafts.forEach(d => vis(d) && drawDraft(ctx, d, t));
     W.hidden.forEach(h => vis(h) && drawHidden(ctx, h, t));
+    W.strings.forEach(q => vis(q) && drawString(ctx, q, t, col));
+    W.bells.forEach(b => vis(b) && drawBell(ctx, b, t, col));
+    W.clouds.forEach(c => vis(c) && drawCloud(ctx, c, t, col));
+    W.drips.forEach(d => vis(d) && drawDrip(ctx, d, t));
     W.pillars.forEach(p => vis(p) && drawPillar(ctx, p, col, snow));
     W.gates.forEach(g => vis(g) && drawGate(ctx, g, col, snow));
     W.cps.forEach(c => vis(c) && drawLantern(ctx, c, t, col));
     W.signs.forEach(s => vis(s) && this.drawSign(ctx, s));
     W.steles.forEach(s => vis(s) && drawStele(ctx, s, t, W.revealed(), s.near));
-    W.npcs.forEach(n => vis(n) && drawNPC(ctx, n, t, col, this.nearNpc === n));
+    W.npcs.forEach(n => vis(n) && (n.folk ? (this.nearNpc === n && drawNPC(ctx, { ...n, kind: '_' }, t, col, true), drawFolk(ctx, n, t, col)) : drawNPC(ctx, n, t, col, this.nearNpc === n)));
     W.scrolls.forEach(s => vis(s) && drawScrollItem(ctx, s, t));
     if (this.nearNpc) this.drawPrompt(ctx, this.nearNpc.x, this.nearNpc.y - 150, STR.talk);
     if (this.teach) this.drawTeach(ctx);
-    W.enemies.forEach(e => !e.dead && vis(e) && drawWisp(ctx, e, t));
+    W.enemies.forEach(e => !e.dead && vis(e) && drawEnemy(ctx, e, t));
     if (this.boss) this.boss.draw(ctx, t);
+    if (this.guardian) this.guardian.draw(ctx, t);
     drawPlayer(ctx, P, t);
     W.waters.forEach(w => vis(w) && drawWater(ctx, w, t, col, x0, x1, W.theme));
     W.lotus.forEach(l => vis(l) && drawLotus(ctx, l.cx, l.y + 3, l.w, t, col, W.theme === 'winter', l.flower));
@@ -837,6 +929,7 @@ class Game {
       const now = this.t;
       this.noteBuf.forEach((n, k) => { const a = clamp(1 - (now - n.t) / 3.2, 0, 1); if (a <= 0) return; ctx.font = '20px XWBrush'; ctx.fillStyle = ink(.75 * a); ctx.textAlign = 'center'; ctx.fillText(NOTE_GLYPH[n.n], VW / 2 + (k - (this.noteBuf.length - 1) / 2) * 26, by - 18); });
     }
+    if (this.guardian && !this.guardian.done && this.guardian.state !== 'intro') this.guardian.drawHUD(ctx);
     if (this.banner) this.drawBanner(ctx);
     if (this.dialog) this.drawDialog(ctx);
     if (this.pageView) this.drawPage(ctx);
@@ -868,7 +961,7 @@ class Game {
     const shown = txt.slice(0, Math.floor(d.ch));
     const lines = []; let cur = '';
     const parts = LANG === 'zh' ? [...shown] : shown.split(/(\s+)/);
-    for (const p of parts) { if (ctx.measureText(cur + p).width > w - 80 && cur) { lines.push(cur); cur = p.trimStart(); } else cur += p; }
+    for (const p of parts) { if (ctx.measureText(cur + p).width > w - 80 && cur && !(LANG === 'zh' && '，。、；：！？”’）》」…'.includes(p))) { lines.push(cur); cur = p.trimStart(); } else cur += p; }
     lines.push(cur);
     lines.forEach((l, i) => ctx.fillText(l, x + 40, y + 34 + i * (LANG === 'zh' ? 38 : 32)));
     if (d.ch >= txt.length) { blob(ctx, x + w - 40, y + h - 30 + Math.sin(this.t * 5) * 3, 5, 5, rgba(PAL.vermil, .9)); }
@@ -949,25 +1042,25 @@ class Game {
         } else { ctx.font = '20px XWBody'; ctx.fillStyle = ink(.4); ctx.fillText(tr(STR.notLearned), x + 380, cy); }
       });
     } else if (m.tab === 1) {
-      const cols = 3;
       PAGES.forEach((p, i) => {
-        const cx = x + 110 + (i % cols) * 150, cy = top + Math.floor(i / cols) * 92 - 10, got = this.save.scrolls.includes(i), sel = m.sel === i;
-        ctx.fillStyle = got ? 'rgba(244,236,214,1)' : 'rgba(200,192,176,.5)'; ctx.fillRect(cx - 55, cy - 30, 110, 60);
-        ctx.strokeStyle = sel ? rgba(PAL.vermil, 1) : ink(.5); ctx.lineWidth = sel ? 3 : 1; ctx.strokeRect(cx - 55, cy - 30, 110, 60);
-        ctx.textAlign = 'center'; ctx.font = BF(20); ctx.fillStyle = got ? ink(.85) : ink(.35); ctx.fillText(got ? (tr(STR.tabPage) + ' ' + (i + 1)) : '？', cx, cy);
+        const [cx, cy] = this.pageCell(x, top, i), got = this.save.scrolls.includes(i), sel = m.sel === i;
+        ctx.fillStyle = got ? 'rgba(244,236,214,1)' : 'rgba(200,192,176,.5)'; ctx.fillRect(cx - 52, cy - 22, 104, 44);
+        ctx.strokeStyle = sel ? rgba(PAL.vermil, 1) : ink(.5); ctx.lineWidth = sel ? 3 : 1; ctx.strokeRect(cx - 52, cy - 22, 104, 44);
+        ctx.textAlign = 'center'; ctx.font = BF(18); ctx.fillStyle = got ? ink(.85) : ink(.35); ctx.fillText(got ? (tr(STR.tabPage) + ' ' + (i + 1)) : '？', cx, cy);
       });
       const got = this.save.scrolls.includes(m.sel);
-      ctx.font = LANG === 'zh' ? '22px XWBody' : '19px XWBody'; ctx.fillStyle = ink(.85); ctx.textAlign = 'center';
-      wrapText(ctx, got ? tr(PAGES[m.sel]) : tr(STR.unknown), x + w - 290, top + 160, 440, LANG === 'zh' ? 38 : 30);
-      ctx.font = '14px XWBody'; ctx.fillStyle = ink(.4); ctx.fillText('↑ ↓', x + 330, y + h - 40);
+      ctx.font = LANG === 'zh' ? '21px XWBody' : '18px XWBody'; ctx.fillStyle = ink(.85); ctx.textAlign = 'center';
+      wrapText(ctx, got ? tr(PAGES[m.sel]) : tr(STR.unknown), x + w - 235, top + 150, 380, LANG === 'zh' ? 36 : 28);
+      ctx.font = '15px XWBody'; ctx.fillStyle = ink(.5); ctx.fillText(`${this.save.scrolls.length} / ${PAGES.length}`, x + w - 235, y + h - 40);
     } else {
-      CHAPTERS.forEach((c, i) => {
-        const cy = top + i * 74, sel = m.sel === i, avail = i <= this.save.chapter;
-        if (sel) ctx.fillStyle = 'rgba(188,56,42,.08)', ctx.fillRect(x + 40, cy - 30, w - 80, 62);
-        ctx.textAlign = 'left'; ctx.font = '22px XWBody'; ctx.fillStyle = ink(avail ? .6 : .3); ctx.fillText(tr(c.num), x + 90, cy);
-        ctx.font = BF(32); ctx.fillStyle = ink(avail ? .92 : .3); ctx.fillText(avail ? tr(c.name) : tr(STR.locked), x + 260, cy);
-        ctx.font = '20px XWBody'; ctx.fillStyle = ink(avail ? .6 : .25); ctx.fillText(avail ? tr(c.verse) : '', x + 560, cy);
-        if (this.save.done.includes(i)) drawSeal(ctx, x + w - 90, cy, 26, '阅');
+      LEVELS.forEach((L, i) => {
+        const cy = top - 10 + i * 46, sel = m.sel === i, avail = i <= this.save.chapter, c = CHAPTERS[L.chapter], sc = SCROLLS[i] || {};
+        if (sel) ctx.fillStyle = 'rgba(188,56,42,.08)', ctx.fillRect(x + 40, cy - 22, w - 80, 44);
+        ctx.textAlign = 'left'; ctx.font = '18px XWBody'; ctx.fillStyle = ink(avail ? .6 : .3); ctx.fillText(tr(c.num) + (sc.part ? ' · ' + tr(sc.part) : ''), x + 80, cy);
+        ctx.font = BF(26); ctx.fillStyle = ink(avail ? .92 : .3); ctx.fillText(avail ? tr(c.name) : tr(STR.locked), x + 290, cy);
+        ctx.font = '19px XWBody'; ctx.fillStyle = ink(avail ? .65 : .25); ctx.fillText(avail ? tr(sc.sub || c.verse) : '', x + 540, cy);
+        if (this.save.done.includes(i)) drawSeal(ctx, x + w - 90, cy, 22, '阅');
+        if (this.save.guardians.includes(i)) drawSeal(ctx, x + w - 124, cy, 22, '守');
       });
       ctx.textAlign = 'center'; ctx.font = '16px XWBody'; ctx.fillStyle = ink(.45); ctx.fillText(tr(STR.replayCh) + ' · ' + (this.input.device === 'touch' ? tr(STR_TOUCH.replayKey) : 'Enter'), VW / 2, y + h - 40);
     }

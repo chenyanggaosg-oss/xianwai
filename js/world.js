@@ -60,7 +60,13 @@ class World {
     this.gates = def.gates.map(g => ({ ...g, open: 0, opening: false }));
     this.steles = def.steles.map(s => ({ ...s, progress: 0, solved: false }));
     this.thorns = def.thorns.map(t => ({ ...t }));
-    this.enemies = def.enemies.map((e, i) => ({ ...e, x0: e.x, prog: 0, dying: 0, ph: i * 1.3, face: 1, dead: false }));
+    this.enemies = def.enemies.map((e, i) => ({ ...e, x0: e.x, y0: e.y, prog: 0, dying: 0, ph: i * 1.3, face: 1, dead: false, state: 'hover', cd: 1 + (i % 3) }));
+    this.strings = (def.strings || []).map(q => ({ ...q, h: 10, oneway: true, on: 0, dy: 0 }));
+    this.bells = (def.bells || []).map(b => ({ ...b, lit: 0, swing: 0, solved: false }));
+    this.clouds = (def.clouds || []).map(c => ({ ...c, x: c.x0, y: c.y0, h: 14, oneway: true, dx: 0, dy: 0 }));
+    this.drafts = (def.drafts || []).map(d => ({ ...d, on: 0 }));
+    this.drips = (def.drips || []).map(d => ({ ...d, t: d.ph, drop: null }));
+    this.guardianDef = def.guardian || null;
     this.npcs = def.npcs.map(n => ({ ...n, met: false, awake: false }));
     this.scrolls = def.scrolls.filter(s => !sv.scrolls.includes(s.idx)).map(s => ({ ...s }));
     this.cps = def.cps.map(c => ({ ...c, lit: false }));
@@ -76,7 +82,7 @@ class World {
   // ---------- decor placement ----------
   buildDecor() {
     const r = rng(this.seed), T = this.T;
-    const avoid = [...this.npcs, ...this.steles, ...this.cps, ...this.signs, ...this.def.decor, ...(this.exit ? [this.exit] : [])].map(o => o.x);
+    const avoid = [...this.npcs, ...this.steles, ...this.cps, ...this.signs, ...this.def.decor, ...this.bells, ...this.drafts.map(d => ({ x: d.x + d.w / 2 })), ...(this.exit ? [this.exit] : [])].map(o => o.x);
     const decor = this.def.decor.map(d => ({ ...d, back: true }));
     const grounds = this.solids.filter(s => s.kind === 'ground');
     for (const g of grounds) {
@@ -138,6 +144,8 @@ class World {
       case 'pavilion': paintPavilion(x, d.x, d.y, d.s, colored, snow); break;
       case 'temple': paintTemple(x, d.x, d.y, d.s, colored, snow); break;
       case 'bridgeArch': paintBridgeArch(x, d.x, d.y + 30, 160, 1, .5); break;
+      case 'pagoda': paintPagoda(x, d.x, d.y, d.s, colored ? .8 : .6); break;
+      case 'moonGate': paintMoonGate(x, d.x, d.y, d.s, colored, snow); break;
     }
   }
   neighborTop(x) { // highest ground top at column x (excluding)
@@ -284,6 +292,8 @@ class World {
     for (const f of this.fogs) if (f.alpha > .4) out.push(f);
     for (const h of this.hidden) if (h.vis > .6) out.push(h);
     for (const g of this.gates) if (g.open < .7) out.push({ x: g.x, y: g.y + g.h * easeInOut(g.open), w: g.w, h: g.h * (1 - easeInOut(g.open)), ref: g });
+    for (const q of this.strings) if (q.on > 0) out.push(q);
+    for (const c of this.clouds) out.push(c);
     for (const w of this.walls) out.push(w);
     return out;
   }
@@ -302,13 +312,46 @@ class World {
     if (this.moonT > 0) this.moonT -= dt;
     for (const h of this.hidden) h.vis = clamp(h.vis + (this.moonT > 0 ? dt * 3 : -dt * (this.moonT > -1.5 ? .6 : 1.5)), 0, 1);
     for (const g of this.gates) if (g.opening) g.open = Math.min(1, g.open + dt * .7);
+    for (const q of this.strings) q.on = Math.max(0, q.on - dt);
+    for (const b of this.bells) { b.swing *= Math.pow(.2, dt); if (!b.solved && b.lit > 0) { b.lit -= dt; if (b.lit <= 0) { b.lit = 0; this.game.bellsFaded && this.game.bellsFaded(b); } } }
+    for (const c of this.clouds) {
+      const a = Math.sin((this.t / c.period) * TAU + c.ph), nx = c.x0 + a * c.ax, ny = c.y0 + a * c.ay;
+      c.dx = nx - c.x; c.dy = ny - c.y; c.x = nx; c.y = ny;
+    }
+    for (const d of this.drafts) d.on = Math.max(0, d.on - dt);
+    for (const d of this.drips) {
+      d.t += dt;
+      if (!d.drop && d.t >= d.period) { d.t = 0; d.drop = { y: d.y, vy: 0, warn: .7 }; }
+      const q = d.drop; if (!q) continue;
+      if (q.warn > 0) { q.warn -= dt; continue; }
+      q.vy += 2000 * dt; q.y += q.vy * dt;
+      if (q.y >= d.y2) { d.drop = null; this.game.fx && this.game.fx.burst(d.x, d.y2 - 4, false, 4, [24, 21, 19]); }
+    }
+    const P = this.game.player;
     for (const e of this.enemies) {
       if (e.dead) continue;
       if (e.dying > 0) { e.dying += dt * 1.6; if (e.dying >= 1) e.dead = true; continue; }
       const ox = e.x;
-      e.x = e.x0 + Math.sin(this.t * .7 + e.ph) * e.range;
-      e.face = e.x > ox ? 1 : -1;
+      if (e.type === 'crow') this.updateCrow(e, dt, P);
+      else e.x = e.x0 + Math.sin(this.t * .7 + e.ph) * e.range;
+      if (Math.abs(e.x - ox) > .01) e.face = e.x > ox ? 1 : -1;
     }
+  }
+  updateCrow(e, dt, P) {
+    e.cd -= dt;
+    const toward = (tx, ty, sp) => { const dx = tx - e.x, dy = ty - e.y, l = Math.hypot(dx, dy); if (l < sp * dt) { e.x = tx; e.y = ty; return true; } e.x += dx / l * sp * dt; e.y += dy / l * sp * dt; return false; };
+    if (e.state === 'dive') { e.dt = (e.dt || 0) + dt; if (toward(e.tx, e.ty, 430) || e.dt > 1.5) { e.state = 'back'; e.dt = 0; } }
+    else if (e.state === 'back') { if (toward(e.x0 + Math.sin(this.t * .9 + e.ph) * e.range, e.y0, 230)) e.state = 'hover'; }
+    else {
+      e.x = e.x0 + Math.sin(this.t * .9 + e.ph) * e.range; e.y = e.y0 + Math.sin(this.t * 1.7 + e.ph) * 14;
+      if (P && e.cd <= 0 && Math.abs(P.x - e.x) < 330 && P.y - 20 > e.y && P.y - e.y < 380 && !e.calm) {
+        e.state = 'dive'; e.dt = 0; e.cd = 3.4; e.tx = P.x + P.vx * .25; e.ty = P.y - 22;
+      }
+    }
+  }
+  draftAt(P) {
+    for (const d of this.drafts) if (d.on > 0 && P.x > d.x && P.x < d.x + d.w && P.y > d.top && P.y < d.bottom + 10) return d;
+    return null;
   }
   revealed() { return this.moonT > 0; }
 }

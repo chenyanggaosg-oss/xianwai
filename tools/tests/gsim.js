@@ -14,13 +14,14 @@ const { chromium } = require('playwright');
       GAME.world.triggers.forEach(t => t.done = true);
       const gd = GAME.world.guardianDef; GAME.player.x = gd.trigger + 40; GAME.player.y = 560; GAME.snapCam();
       window.HURTS = 0; const oh = GAME.hurt.bind(GAME); GAME.hurt = x => { if (GAME.player.inv > 0) return; window.HURTS++; oh(x); GAME.player.hp = 5; };
-      window.LOG = []; window.T0 = performance.now();
+      window.LOG = []; window.ATKS = []; window.T0 = performance.now();
       clearInterval(window.BOT);
       window.BOT = setInterval(() => {
         const G = GAME.guardian, P = GAME.player, W = GAME.world;
         if (GAME.dialog) { const cb = GAME.dialog.cb; GAME.dialog = null; cb && cb(); }
         if (!G) return;
         if (window.LOG[window.LOG.length - 1] !== G.state + G.hp) window.LOG.push(G.state + G.hp);
+        if (G.atk && !window.ATKS.includes(G.atk.id + G.phase)) window.ATKS.push(G.atk.id + G.phase);
         const play = seq => seq.forEach(n => GAME.onNote(n));
         if (G.state === 'answer') { play(G.call.seq.slice(G.call.i)); return; }
         if (G.state !== 'fight' || G.castCd > performance.now()) return;
@@ -31,13 +32,14 @@ const { chromium } = require('playwright');
         if (k === 'lion') {
           const pil = W.pillars.filter(q => q.x > G.def.x0 && q.x < G.def.x1);
           const target = G.x < 6720 ? pil[1] : pil[0];
-          if (!target.raised) { P.x = target.x + target.w / 2 + (G.x < target.x ? 140 : -140); P.y = 600; P.vy = 0; play(MELODIES.mountain.seq); G.castCd = performance.now() + 900; }
+          // stand on the far side of a pillar from the lion (it may have pounced past one), raise it if it is down
+          if (!G.move && !G.atk) { P.x = target.x + target.w / 2 + (G.x < target.x ? 140 : -140); P.y = 600; P.vy = 0; if (!target.raised) play(MELODIES.mountain.seq); G.castCd = performance.now() + 900; }
         }
       }, 120);
     }, i);
     let done = false, t = 0;
     for (; t < 100 && !done; t++) { await p.waitForTimeout(1000); done = await p.evaluate(() => !!(GAME.save.guardians && GAME.save.guardians.length && GAME.guardian == null) || (GAME.guardian && GAME.guardian.done && !GAME.dialog)); if (t === 12) await p.screenshot({ path: `shots/g_${i}.png` }); }
-    console.log(i, 'secs', t, 'done', done, 'hurts', await p.evaluate(() => HURTS), await p.evaluate(() => LOG.join(' ')), 'walls', await p.evaluate(() => (GAME.world.walls||[]).length), 'guardians', await p.evaluate(() => JSON.stringify(GAME.save.guardians)));
+    console.log(i, 'secs', t, 'done', done, 'hurts', await p.evaluate(() => HURTS), await p.evaluate(() => LOG.join(' ')), 'walls', await p.evaluate(() => (GAME.world.walls||[]).length), 'guardians', await p.evaluate(() => JSON.stringify(GAME.save.guardians)), 'attacks', await p.evaluate(() => ATKS.join(' ')));
   }
   console.log(errs.slice(0, 10).join('\n'));
   await b.close();

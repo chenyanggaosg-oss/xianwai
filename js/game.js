@@ -626,6 +626,8 @@ class Game {
       } else { b.vx = down ? b.vx * .4 : f * Math.max(520, Math.abs(b.vx) * 1.4); b.vy = down ? 520 : -260; }
       this.fx.slash(b.x, b.y, Math.atan2(b.vy, b.vx), 50, [190, 160, 110], 1); SND.impact(2, false);
     }
+    // guardian / boss ink, feathers, shards and the stone ball can be batted too (combat hook)
+    for (const F of [this.guardian, this.boss]) if (F && F.parry) hits += F.parry(inBox, f, down);
     // a downward strike rebounds off thorns
     if (down && W.thorns.some(t => P.x > t.x - 30 && P.x < t.x + t.w + 30 && t.y > P.y - 20 && t.y < P.y + 80)) hits++;
     for (const e of W.enemies) {
@@ -760,6 +762,8 @@ class Game {
     let x0 = 0, x1 = W.w - VW;
     if (this.boss) { x0 = W.arena.x0; x1 = W.arena.x1 - VW; }
     else if (this.guardian && !this.guardian.done) { x0 = this.guardian.def.x0 - 20; x1 = Math.max(x0, this.guardian.def.x1 + 20 - VW); }
+    const foc = (this.guardian && this.guardian.camFocus && this.guardian.camFocus()) || (this.boss && this.boss.camFocus && this.boss.camFocus());   // combat hook: lean toward a roaring foe
+    if (foc) { tx = lerp(tx, foc[0] - VW / 2, foc[2]); ty = lerp(ty, foc[1] - VH * .5, foc[2]); }
     tx = clamp(tx, x0, x1); ty = clamp(ty, 0, W.h - VH);
     c.x += (tx - c.x) * Math.min(1, dt * 4.5); c.y += (ty - c.y) * Math.min(1, dt * (fallLook > 0 ? 5 : 3.2));
     this.shake = Math.max(0, this.shake - dt * 20);
@@ -1177,6 +1181,7 @@ class Game {
       this.noteBuf.forEach((n, k) => { const a = clamp(1 - (now - n.t) / 3.2, 0, 1); if (a <= 0) return; ctx.font = '20px XWBrush'; ctx.fillStyle = ink(.75 * a); ctx.textAlign = 'center'; ctx.fillText(NOTE_GLYPH[n.n], VW / 2 + (k - (this.noteBuf.length - 1) / 2) * 26, by - 18); });
     }
     if (this.guardian && !this.guardian.done && this.guardian.state !== 'intro') this.guardian.drawHUD(ctx);
+    if (this.boss && this.boss.drawHUD) this.boss.drawHUD(ctx);
     if (this.banner) this.drawBanner(ctx);
     if (this.dialog) this.drawDialog(ctx);
     if (this.pageView) this.drawPage(ctx);

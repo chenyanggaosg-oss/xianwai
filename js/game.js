@@ -108,6 +108,32 @@ class Game {
     RS = clamp(Math.round(this.scale * dpr * 4) / 4, 1, 1.25);
     if (this.touch) { this.touch.readInsets(); if (this.touch.enabled) RS = 1; }   // phones: keep prerendered scrolls light on memory
   }
+  // light shafts from the sun and mist rising from below
+  drawAtmosphere(ctx, cam, W, T, bloom, t) {
+    if (!T.night && this.sunPos && bloom > 0) {
+      const [sx, sy] = this.sunPos;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 3; k++) {
+        const ang = 1.98 + k * .2 + Math.sin(t * .13 + k * 1.7) * .03, L = 1200, wd = 46 + k * 22;
+        const ex = sx + Math.cos(ang) * L, ey = sy + Math.sin(ang) * L, nx = -Math.sin(ang) * wd, ny = Math.cos(ang) * wd;
+        const g = ctx.createLinearGradient(sx, sy, ex, ey); const a = (.032 + .014 * Math.sin(t * .4 + k)) * bloom;
+        g.addColorStop(0, `rgba(255,236,200,${a})`); g.addColorStop(.6, `rgba(255,236,200,${a * .4})`); g.addColorStop(1, 'rgba(255,236,200,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex + nx, ey + ny); ctx.lineTo(ex - nx, ey - ny); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+    // mist from the valley floor: thicker the lower you look
+    const mc = T.night ? (W.theme === 'finale' ? [70, 66, 76] : [150, 160, 184]) : [244, 240, 230];
+    const top = VH * .55 - (cam.y - 150) * .6, ma = T.night ? .42 : .62;
+    const g = ctx.createLinearGradient(0, top, 0, VH); g.addColorStop(0, rgba(mc, 0)); g.addColorStop(.6, rgba(mc, ma * .45)); g.addColorStop(1, rgba(mc, ma));
+    ctx.fillStyle = g; ctx.fillRect(0, top, VW, VH - top);
+    for (let k = 0; k < 2; k++) {
+      const off = ((cam.x * (1.05 + k * .1) + t * (10 + k * 7)) % 1600 + 1600) % 1600, yy = VH - 170 + k * 60 - (cam.y - 150) * .5;
+      ctx.globalAlpha = (T.night ? .28 : .55) * (k ? .8 : 1);
+      ctx.drawImage(this.mist, -off, yy); ctx.drawImage(this.mist, 1600 - off, yy);
+    }
+    ctx.globalAlpha = 1;
+  }
   makeMist() {
     const c = makeCanvas(1600, 220), x = c.getContext('2d');
     for (let i = 0; i < 26; i++) {
@@ -869,7 +895,11 @@ class Game {
       const g = ctx.createLinearGradient(0, 0, 0, VH * .75); g.addColorStop(0, rgba(T.sky[0], T.sky[1] * (.4 + bloom * .6))); g.addColorStop(1, rgba(T.sky[0], 0));
       ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
       const s = T.sun, sxp = VW * s.x - cam.x * .02, syp = VH * s.y;
+      const halo = ctx.createRadialGradient(sxp, syp, s.r * .6, sxp, syp, s.r * 6);
+      halo.addColorStop(0, `rgba(255,${lerp(236, 214, bloom)},${lerp(220, 170, bloom)},${.1 + bloom * .22})`); halo.addColorStop(1, 'rgba(255,230,190,0)');
+      ctx.fillStyle = halo; ctx.fillRect(sxp - s.r * 6, syp - s.r * 6, s.r * 12, s.r * 12);
       blob(ctx, sxp, syp, s.r, s.r, `rgba(${lerp(70, 188, bloom)},${lerp(66, 56, bloom)},${lerp(62, 42, bloom)},${lerp(.16, s.a, bloom)})`);
+      this.sunPos = [sxp, syp];
     }
     const layerDraw = (g, i, a) => {
       if (!g || a <= 0) return;
@@ -918,6 +948,7 @@ class Game {
     W.fogs.forEach(f => vis(f) && drawFog(ctx, f, t));
     this.fx.draw(ctx); this.fx.drawAmbient(ctx);
     ctx.restore();
+    this.drawAtmosphere(ctx, cam, W, T, bloom, t);
     // front parallax
     if (W.front) { const f = W.front, c = f.c, k = RS * .5; ctx.drawImage(c, cam.x * f.p * k, Math.max(0, cam.y * k), VW * k, VH * k, 0, 0, VW, VH); }
     // night

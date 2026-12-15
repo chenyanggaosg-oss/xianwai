@@ -72,6 +72,19 @@ function makePaper(w, h, seed = 7) {
   for (let i = 0; i < 40; i++) blob(x, r() * w, r() * h, rr(r, 20, 90), rr(r, 10, 60), `rgba(140,110,70,${rr(r, .01, .03)})`);
   return c;
 }
+// a tile of rice-paper fibre: faint speckle and short fibres, mostly transparent
+function makeGrain(n, seed = 3) {
+  const c = makeCanvas(n, n), x = c.getContext('2d'), r = rng(seed);
+  const img = x.createImageData(n, n), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const v = r(); if (v < .5) { d[i] = d[i + 1] = 90; d[i + 2] = 70; d[i + 3] = (.5 - v) * 34; } else { d[i] = d[i + 1] = 255; d[i + 2] = 246; d[i + 3] = (v - .5) * 30; } }
+  x.putImageData(img, 0, 0);
+  for (let i = 0; i < n * n / 700; i++) {
+    x.strokeStyle = r() < .5 ? 'rgba(255,250,236,.22)' : 'rgba(120,96,70,.07)'; x.lineWidth = rr(r, .4, 1);
+    const sx = r() * n, sy = r() * n, a = r() * TAU, l = rr(r, 3, 14);
+    x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + Math.cos(a) * l, sy + Math.sin(a) * l); x.stroke();
+  }
+  return c;
+}
 function makeVignette(w, h) {
   const c = makeCanvas(w, h), x = c.getContext('2d');
   const g = x.createRadialGradient(w / 2, h / 2, h * .35, w / 2, h / 2, h * .95);

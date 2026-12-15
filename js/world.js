@@ -118,7 +118,7 @@ class World {
     // big back structures
     for (const d of this.decor.filter(d => d.back)) this.paintDecor(x, d, colored);
     const gs = this.solids.filter(s => s.kind === 'ground').sort((a, b) => b.y - a.y);
-    gs.forEach((s, i) => this.paintGround(x, s, colored, rng(this.seed + i * 7 + 1)));
+    gs.forEach((s, i) => this.paintGroundFaded(x, s, colored, rng(this.seed + i * 7 + 1)));
     for (const d of this.decor.filter(d => !d.back)) this.paintDecor(x, d, colored);
     this.solids.forEach((s, i) => { if (s.kind === 'rock' || s.kind === 'pinnacle') this.paintRock(x, s, colored, rng(this.seed + i * 13)); });
     // grass
@@ -126,6 +126,9 @@ class World {
     if (T.autumn && colored) for (const s of gs) { const r = rng(s.x + 3); for (let k = 0; k < s.w / 25; k++) blob(x, s.x + r() * s.w, s.y + rr(r, -1, 3), rr(r, 2, 4), rr(r, 1, 2), rgba([lerp(170, 220, r()), lerp(60, 120, r()), 40], .75)); }
     this.thorns.forEach(t => drawThorns(x, t, 0));
     if (this.exit) paintMoonGate(x, this.exit.x, this.exit.y, 1, colored, snow);
+    // rice-paper fibre over everything painted (baked in, so it costs nothing per frame)
+    if (!World.grain) World.grain = makeGrain(256);
+    x.save(); x.globalCompositeOperation = 'source-atop'; x.fillStyle = x.createPattern(World.grain, 'repeat'); x.globalAlpha = .9; x.fillRect(0, 0, this.w, this.h); x.restore();
     return c;
   }
   paintDecor(x, d, colored) {
@@ -152,6 +155,66 @@ class World {
     let best = Infinity;
     for (const s of this.solids) if (s.kind === 'ground' && x >= s.x && x < s.x + s.w) best = Math.min(best, s.y);
     return best;
+  }
+  // the earth below a ledge melts into cloud, as mountains do in a landscape scroll
+  paintGroundFaded(x, s, colored, r) {
+    const ox = s.x - 40, oy = s.y - 50, w = s.w + 80, h = this.h + 40 - oy;
+    const c = makeCanvas(w * RS, h * RS), t = c.getContext('2d');
+    t.scale(RS, RS); t.translate(-ox, -oy);
+    this.paintGround(t, s, colored, r);
+    this.paintEarth(t, s, colored, r);
+    t.setTransform(1, 0, 0, 1, 0, 0); t.scale(RS, RS); t.translate(-ox, -oy);
+    t.globalCompositeOperation = 'destination-out';
+    const f0 = s.y + 150, f1 = s.y + 440;
+    const g = t.createLinearGradient(0, f0, 0, f1); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.55, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+    t.fillStyle = g; t.fillRect(ox, f0, w, Math.max(f1, this.h + 40) - f0 + 1);
+    t.fillStyle = '#000'; t.fillRect(ox, f1, w, this.h + 60);
+    x.drawImage(c, ox, oy, w, h);
+    c.width = c.height = 0;
+  }
+  // boulders, soil and roots inside the cliff body (斧劈皴 on the stones, moss dots)
+  paintEarth(x, s, colored, r) {
+    const T = this.T, snow = !!T.snow, night = !!T.night;
+    const tint = colored ? (this.theme === 'autumn' ? [150, 100, 60] : this.theme === 'winter' ? [96, 110, 140] : PAL.azure) : [24, 21, 19];
+    // soil band under the turf
+    const band = []; for (let px = s.x + 4; px <= s.x + s.w - 4; px += 16) band.push([px, s.y + 22 + (noise1(px * .02, s.y) - .5) * 10]);
+    if (band.length > 2) dryBrush(x, band, 16, a => colored ? rgba([96, 74, 48], .06 + a * .1) : ink(.05 + a * .1), r, 5);
+    // roots hanging from the turf
+    for (let k = 0; k < s.w / 90; k++) {
+      const rx = s.x + 20 + r() * (s.w - 40), L = rr(r, 26, 70), sw = rr(r, -14, 14);
+      brush(x, quad([rx, s.y + 8], [rx + sw * .4, s.y + 8 + L * .5], [rx + sw, s.y + 8 + L], 8), rr(r, 1.2, 2.6), colored ? rgba([90, 66, 44], .5) : ink(.42), .1, .9, .05);
+      if (r() < .6) brush(x, quad([rx + sw * .3, s.y + 8 + L * .3], [rx + sw * .3 + 8, s.y + L * .6], [rx + sw * .3 + rr(r, 4, 16), s.y + 10 + L * .8], 6), 1, colored ? rgba([90, 66, 44], .35) : ink(.3), .1, .9, .05);
+    }
+    // stones: angular tops, bases that melt into the wash (no outline below)
+    const n = Math.floor(s.w / 85);
+    for (let k = 0; k < n; k++) {
+      const du = Math.pow(r(), 1.2), by = s.y + 70 + du * 300, bw = rr(r, 70, 190) * (1 - du * .3), bh = bw * rr(r, .35, .6);
+      const bx = s.x + 14 + bw / 2 + r() * Math.max(1, s.w - 28 - bw);
+      if (bx + bw / 2 > s.x + s.w - 12) continue;
+      const fade = 1 - du * .6, top = by - bh, peak = bx + rr(r, -bw * .25, bw * .2);
+      // silhouette: left foot → shoulders → peak → shoulders → right foot
+      const sil = [[bx - bw / 2, by], [bx - bw * .46, by - bh * rr(r, .35, .6)], [bx - bw * rr(r, .2, .32), top + bh * rr(r, .1, .3)], [peak, top],
+        [bx + bw * rr(r, .15, .3), top + bh * rr(r, .05, .25)], [bx + bw * .44, by - bh * rr(r, .3, .55)], [bx + bw / 2, by]];
+      x.beginPath(); sil.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
+      const g = x.createLinearGradient(bx - bw / 2, top, bx + bw * .2, by);
+      g.addColorStop(0, rgba(tint, (colored ? .2 : .15) * fade)); g.addColorStop(.6, rgba(tint, .07 * fade)); g.addColorStop(1, rgba(tint, 0));
+      x.fillStyle = g; x.fill();
+      // the lit facet right of the peak is left almost bare (留白)
+      x.save(); x.clip();
+      x.beginPath(); x.moveTo(peak, top); x.lineTo(sil[4][0], sil[4][1]); x.lineTo(sil[5][0], sil[5][1]); x.lineTo(peak + bw * .08, by); x.closePath();
+      x.fillStyle = `rgba(244,238,224,${.32 * fade})`; x.fill();
+      // axe-cut strokes falling from the ridge
+      for (let q = 0; q < 6; q++) {
+        const u = r(), i0 = Math.min(5, Math.floor(u * 6)), p0 = sil[i0], p1 = sil[i0 + 1], f = r();
+        const sx2 = lerp(p0[0], p1[0], f), sy2 = lerp(p0[1], p1[1], f) + 3, L = rr(r, 10, bh * .7);
+        brush(x, [[sx2, sy2], [sx2 + L * .25, sy2 + L * .5], [sx2 + L * .32, sy2 + L]], rr(r, 2, 4.5), ink(.13 * fade), .05, .95, .05);
+      }
+      x.restore();
+      // ridge line only, dry and broken
+      dryBrush(x, sil.slice(1, 6), rr(r, 2.5, 4), a => ink((night ? .42 : .34) * fade * (.4 + a * .6)), r, 3);
+      // moss dots / snow on the shoulders
+      for (let q = 0; q < 6; q++) { const i0 = 1 + Math.floor(r() * 4), p0 = sil[i0], p1 = sil[i0 + 1], f = r(); blob(x, lerp(p0[0], p1[0], f), lerp(p0[1], p1[1], f) - 1, rr(r, 1.4, 3), rr(r, 1, 2), snow ? `rgba(250,250,255,${.85 * fade})` : colored ? rgba(PAL.green, .55 * fade) : ink(.42 * fade)); }
+    }
   }
   paintGround(x, s, colored, r) {
     const T = this.T, snow = !!T.snow, bottom = this.h + 20;

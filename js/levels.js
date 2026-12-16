@@ -27,6 +27,15 @@ class LB {
     if (page != null) this.page(x + w + gap / 2, gy - h - 30, page);
     return this;
   }
+  // a shaft hanging above the floor (walls from `top` to `bottom`): its foot is out of reach of a jump,
+  // so A-Yin must be bounced up into it (qin strike off thorns) or blown up by wind, then kick wall to wall
+  shaft(x, top, bottom, page, gap = 80, w = 46) {
+    this.rock(x, top, w, bottom - top).rock(x + w + gap, top, w, bottom - top);
+    if (page != null) this.page(x + w + gap / 2, top - 30, page);
+    return this;
+  }
+  // a stone capped with thorns: can't be stood on, but a downward qin strike bounces off it
+  thornStone(x, y, w = 70) { this.rock(x, y, w, 30); this.thorns.push({ x, y: y - 22, w, h: 22 }); return this; }
   shade(x, y, seq, range = 70) { this.enemies.push({ x, y, seq, range, r: 24 }); return this; }
   npc(kind, x, y, melody, pre, post, again) { this.npcs.push({ kind, x, y, melody, pre, post, again }); return this; }
   // a bystander: talk with E; the first talk may hand over a lost page
@@ -52,9 +61,23 @@ class LB {
   deco(type, x, y, s = 1, seed = 1) { this.decor.push({ type, x, y, s, seed }); return this; }
 }
 
+// Lost pages 30–33 wait at the top of the M1 ability routes (one per season). Draft text from the level
+// designer — the narrative designer may move it into story.js; ids must stay 30–33 so saves keep working.
+[
+  { zh: '桥洞底下回声最好。枯桐说，在那儿弹琴，像有两个人在弹——一个在弦上，一个在水里。', en: 'The echo was best beneath the bridge. Kutong said that playing there sounded like two people playing: one on the strings, one in the water.' },
+  { zh: '那只纸鸢的竹骨，枯桐削坏了七根。第八根上，他刻了一个小小的“云”字。', en: 'Kutong ruined seven strips of bamboo whittling the kite’s frame. On the eighth he carved a tiny “Yun.”' },
+  { zh: '钟楼的石阶一共一百零八级。枯桐每年除夕都一级一级数上去，从来没有数对过。', en: 'The bell tower has a hundred and eight stone steps. Every New Year’s Eve Kutong counted them on the way up, and he never once got it right.' },
+  { zh: '那年桥头的雪地上，一行脚印走过去，一行脚印走回来。开春雪化，云叟才肯承认，两行都是他自己的。', en: 'That year, in the snow at the bridgehead, one line of footprints went out and one came back. Only when the snow melted in spring would Yunsou admit that both were his own.' },
+].forEach((p, i) => { if (PAGES[30 + i]) console.warn('page id taken', 30 + i); else PAGES[30 + i] = p; });
+
 function buildLevels() {
   const out = [];
-  const add = (L, chapter, part) => { L.chapter = chapter; L.part = part; out.push(L); };
+  // every scroll is closed at both ends by an unseen edge (not painted, not climbable)
+  const add = (L, chapter, part) => {
+    L.chapter = chapter; L.part = part;
+    L.solids.push({ x: -60, y: -1200, w: 60, h: 3000, kind: 'edge' }, { x: L.w, y: -1200, w: 60, h: 3000, kind: 'edge' });
+    out.push(L);
+  };
   // ===== I. Spring Stream — part one: the stream wakes =====
   {
     const L = new LB({ id: 0, theme: 'spring', w: 6600, music: 'spring', melody: 'water', start: [170, 600], seed: 101 });
@@ -96,7 +119,9 @@ function buildLevels() {
     L.ground(5200, 1220, 600);                                   // 5200–6420 (arena bank)
     const pond = L.water(6420, 440, 760, 612);
     L.ground(6860, 540, 600);                                    // 6860–7400
-    L.wisp(700, 545, 4).wisp(1450, 545, 1).wisp(1620, 545, 3).crow(2420, 380, 3).crow(4620, 400, [0, 2]).shade(5500, 540, [3, 1, 4]).wisp(5750, 545, 2);
+    // M1 route (飞白 + 下击): a thorn bed under a hanging shaft; bounce up into it and kick to the top — page 30
+    L.shaft(1400, 70, 410, 30).thorn(1446, 600, 80);
+    L.wisp(700, 545, 4).wisp(1700, 545, 1).wisp(1820, 545, 3).crow(2420, 380, 3).crow(4620, 400, [0, 2]).shade(5500, 540, [3, 1, 4]).wisp(5750, 545, 2);
     L.sign(820, 600, 'string').sign(1760, 600, 'drip').sign(2320, 600, 'crow').sign(4120, 600, 'cloud');
     L.cp(120, 600).cp(1300, 600).cp(3560, 600).cp(5260, 600).cp(5960, 600);
     L.folk('ferryman', 520, 600, 'ferryPre', 'ferryAgain', 13);
@@ -119,6 +144,9 @@ function buildLevels() {
     L.shade(1750, 440, [1, 3]).wisp(3150, 290, 2, 120).shade(5400, 580, [0, 4]).wisp(5650, 585, 3).wisp(6200, 545, 1).shade(6450, 540, [4, 2]);
     L.wisp(500, 545, 2).wisp(3800, 285, 0, 60).spit(4300, 620, [2, 4]);
     L.chimney(5880, 600, 430, 29);
+    // M1 route (下击): a stair of thorn stones climbing left over the first meadow, one bounce each — page 31
+    [[680, 520], [530, 456], [380, 392], [230, 328], [80, 264]].forEach(([x, y]) => L.thornStone(x, y));
+    L.page(75, 72, 31);
     L.sign(760, 600, 'water').sign(1420, 490, 'shade').sign(2470, 600, 'wind');
     L.cp(120, 600).cp(2080, 600).cp(3720, 340).cp(4130, 640).cp(5160, 640);
     L.npc('crane', 2620, 600, 'wind', 'cranePre', 'cranePost', 'craneAgain');
@@ -184,6 +212,8 @@ function buildLevels() {
     L.ground(0, 1560, 600);                                      // 0–1560
     L.bell(700, 600, 0, 10).bell(980, 600, 3, 10).gate(10, 1100, 80, 40, 520);
     L.pillar(1300, 90, 600, 110).pillar(1450, 90, 600, 220);
+    // M1 route (下击 then 飞白): two thorn stones bounce A-Yin up into a high shaft — page 32
+    L.shaft(160, 70, 300, 32).thornStone(211, 440).thornStone(370, 520);
     L.ground(1560, 700, 340);                                    // 1560–2260
     L.drip(2050, 190, 340, 2.4);
     L.ground(2260, 1740, 600);                                   // 2260–4000
@@ -246,10 +276,12 @@ function buildLevels() {
     L.string(3700, 4000, 600, 0).hide(4100, 560, 110).string(4210, 4500, 560, 3);
     L.ground(4500, 900, 600);                                    // 4500–5400
     L.cloud(5480, 560, 130, 140, 0, 4.5);
+    // M1 route (飞白 then 下击): kick up a tall shaft on the shore, then bounce along thorn stones to the page — page 33
+    L.chimney(300, 600, 480, null).thornStone(540, 230).thornStone(740, 230).page(830, 70, 33);
     L.ground(5900, 1500, 600);                                   // arena 5900–7400
-    L.spit(5320, 560, [1, 2]).crow(1350, 380, 2).crow(1800, 380, [4, 1]).shade(2600, 540, [3, 0, 2]).crow(4800, 360, 1).wisp(5000, 545, 4).crow(5150, 360, [2, 0]).wisp(400, 545, 3);
+    L.spit(5320, 560, [1, 2]).crow(1350, 380, 2).crow(1800, 380, [4, 1]).shade(2600, 540, [3, 0, 2]).crow(4800, 360, 1).wisp(5000, 545, 4).crow(5150, 360, [2, 0]).wisp(700, 545, 3);
     L.cp(120, 600).cp(2140, 600).cp(3600, 600).cp(4540, 600).cp(5940, 600);
-    L.folk('woodcutter', 460, 600, 'hunterPre', 'hunterAgain', 19);
+    L.folk('woodcutter', 620, 600, 'hunterPre', 'hunterAgain', 19);
     L.trig(250, 'b3Lake');
     L.deco('pavilion', 6000, 600, .8, 3);
     L.guard('wolf', 6150, 7280, 6260, { respawn: 6200 });

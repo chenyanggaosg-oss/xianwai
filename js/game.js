@@ -822,7 +822,7 @@ class Game {
     }
   }
 
-  pageCell(x, top, i) { return [x + 120 + (i % 4) * 122, top - 4 + Math.floor(i / 4) * 56]; }
+  pageCell(x, top, i) { return [x + 120 + (i % 4) * 122, top - 4 + Math.floor(i / 4) * Math.min(56, 448 / Math.ceil(PAGES.length / 4))]; }
   // ---------- tap / click on menus (touch & mouse) ----------
   uiTap(gx, gy) {
     const inBox = (x, y, w, h) => gx >= x && gx <= x + w && gy >= y && gy <= y + h;

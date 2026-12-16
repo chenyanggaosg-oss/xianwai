@@ -16,7 +16,7 @@ class Boss {
     this.echo = null; this.wins = 0; this.cast = new Set(); this.done = false;
     this.atk = null; this.atkT = 4; this.lastAtk = null; this.shots = []; this.strokes = []; this.tide = 0; this.flash = 0; this.turnT = 0; this.gapT = 0;
   }
-  start() { this.phase = 1; this.g.say('bossIntro', () => { this.phase = 1.5; }); }
+  start() { this.phase = 1; this.g.say('bossIntro', () => { this.phase = 1.5; SND.music?.setStage(1); }); }
   get activeWisps() { return this.g.world.enemies.filter(e => e.boss && !e.dead && e.dying <= 0).length; }
   update(dt) {
     const g = this.g, P = g.player;
@@ -174,7 +174,7 @@ class Boss {
     const g = this.g;
     this.phase = 1.9; this.turnT = 0; this.atk = null; this.drops.length = 0; this.shots.length = 0; this.strokes.length = 0; this.roared = false;
     g.player.inv = Math.max(g.player.inv, 3.2);
-    SND.tone(44, { dur: 1.8, vel: .24, f1: 66, att: .7 });
+    SND.tone(44, { dur: 1.8, vel: .24, f1: 66, att: .7 }); SND.music?.setStage(2);   // stinger with the scream, then the hushed echo layer
   }
   turn(dt) {
     const g = this.g, P = g.player, s = (this.turnT += dt);
@@ -211,7 +211,7 @@ class Boss {
         e.i++;
         if (e.i >= e.seq.length) {
           this.wins++; SND.success(); g.fx.burst(this.x, this.y, false, 24); g.shake = 8; this.r *= .9;
-          if (this.wins >= 3) { this.echo = null; this.phase = 2.5; g.say('bossP3', () => { this.phase = 3; this.atkT = 2.4; }); }
+          if (this.wins >= 3) { this.echo = null; this.phase = 2.5; g.say('bossP3', () => { this.phase = 3; this.atkT = 2.4; SND.music?.setStage(3); }); }
           else { this.echo = null; this.gapT = .9; this.beginAtk('sweep'); }   // it lashes out before the next phrase
         }
       } else {
@@ -224,11 +224,12 @@ class Boss {
     if (this.phase !== 3 || this.cast.has(kind)) return;
     const g = this.g;
     this.cast.add(kind);
+    SND.music?.setStage(3 + this.cast.size);
     this.r *= .82; g.world.bloom = Math.min(1, this.cast.size * .22);
     g.fx.burst(this.x, this.y, true, 30, MELODIES[kind].color);
     g.shake = 10;
     if (this.cast.size >= 4) {
-      this.phase = 4; this.drops.length = 0; this.shots.length = 0; this.strokes.length = 0; this.atk = null;
+      this.phase = 4; this.drops.length = 0; this.shots.length = 0; this.strokes.length = 0; this.atk = null; SND.music?.resolve();
       g.say('bossEnd', () => { this.done = true; g.beginEnding(); });
     }
   }

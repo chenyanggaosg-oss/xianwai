@@ -189,7 +189,8 @@ class Game {
   // ---------- title ----------
   toTitle() {
     this.state = 'title'; this.fade = 1; this.fadeTarget = 0; this.titleIdx = 0; this.fx.clear();
-    if (!this.titleArt) this.titleArt = paintScene({ colored: false, pavilion: [960, 600, .8], seed: 5 });
+    if (!this.titleArt) this.titleArt = TitleArt.paint();
+    this.titleT = 0; TitleArt.reset();
     SND.music?.play('title', 1); SND.setAmbience('title');
     this.world = null; this.boss = null;
   }
@@ -208,7 +209,7 @@ class Game {
     if (inp.pressed('up')) { this.titleIdx = (this.titleIdx + it.length - 1) % it.length; SND.ui(); }
     this.titleIdx = clamp(this.titleIdx, 0, it.length - 1);
     if (inp.pressed('confirm')) { SND.uiOk(); it[this.titleIdx][1](); }
-    this.fx.ambient('spring', { x: 0, y: 0 }, dt, false); this.fx.update(dt);
+    this.titleT = (this.titleT || 0) + dt;
   }
   newGame() {
     this.save = defaultSave(this.save.settings, this.save.ach); this.save.started = true; this.persist();
@@ -898,10 +899,10 @@ class Game {
   drawTitle(ctx) {
     const t = this.t;
     ctx.save(); const z = 1.03 + Math.sin(t * .05) * .02; ctx.translate(VW / 2, VH / 2); ctx.scale(z, z); ctx.translate(-VW / 2 + Math.sin(t * .07) * 12, -VH / 2);
-    ctx.drawImage(this.titleArt, 0, 0, VW, VH); ctx.restore();
-    for (let i = 0; i < 3; i++) { const off = ((t * (8 + i * 5)) % 1600); ctx.globalAlpha = .65; ctx.drawImage(this.mist, -off, 300 + i * 70); ctx.drawImage(this.mist, 1600 - off, 300 + i * 70); }
+    ctx.drawImage(this.titleArt, 0, 0, VW, VH);
+    for (let i = 0; i < 2; i++) { const off = ((t * (8 + i * 5)) % 1600); ctx.globalAlpha = .45; ctx.drawImage(this.mist, -off, 380 + i * 70); ctx.drawImage(this.mist, 1600 - off, 380 + i * 70); }
     ctx.globalAlpha = 1;
-    this.fx.drawAmbient(ctx);
+    TitleArt.draw(ctx, this.titleT || 0); ctx.restore();
     ctx.drawImage(this.vignette, 0, 0, VW, VH);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = ink(.92); ctx.font = '150px XWBrush'; ctx.fillText('弦外', 380, 230);
@@ -916,7 +917,7 @@ class Game {
       ctx.fillText(tr(STR[k]), 380, y);
       if (sel) { blob(ctx, 300 - Math.sin(t * 4) * 3, y, 4, 4, rgba(PAL.vermil, .9)); }
     });
-    ctx.font = '14px XWBody'; ctx.fillStyle = ink(.4); ctx.textAlign = 'right';
+    ctx.font = '14px XWBody'; ctx.fillStyle = 'rgba(238,230,212,.45)'; ctx.textAlign = 'right';
     ctx.fillText('v1.0', VW - 24, VH - 20);
   }
   drawCard(ctx) {
@@ -1027,7 +1028,7 @@ class Game {
     W.cps.forEach(c => vis(c) && drawLantern(ctx, c, t, col));
     W.signs.forEach(s => vis(s) && this.drawSign(ctx, s));
     W.steles.forEach(s => vis(s) && drawStele(ctx, s, t, W.revealed(), s.near));
-    W.npcs.forEach(n => vis(n) && (n.folk ? (this.nearNpc === n && drawNPC(ctx, { ...n, kind: '_' }, t, col, true), drawFolk(ctx, n, t, col)) : drawNPC(ctx, n, t, col, this.nearNpc === n)));
+    W.npcs.forEach(n => vis(n) && (NPCS.draw(ctx, n, t, bloom, this.nearNpc === n) || (n.folk ? drawFolk(ctx, n, t, col) : drawNPC(ctx, n, t, col, this.nearNpc === n))));
     W.scrolls.forEach(s => vis(s) && drawScrollItem(ctx, s, t));
     if (this.nearNpc) this.drawPrompt(ctx, this.nearNpc.x, this.nearNpc.y - 150, STR.talk);
     if (this.teach) this.drawTeach(ctx);

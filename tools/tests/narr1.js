@@ -75,6 +75,13 @@ let fails = 0; const check = (name, ok, extra = '') => { console.log((ok ? 'PASS
     await p.evaluate(() => { GAME.dialog = null; });
     console.log('  longest', lang, key);
   }
+  // 6. route pages 30–33 live in story.js and fit the page view
+  check('pages 30-33 present', await p.evaluate(() => PAGES.length === 34 && [30, 31, 32, 33].every(i => PAGES[i].zh && PAGES[i].en)));
+  for (const lang of ['zh', 'en']) {
+    await p.evaluate(l => { LANG = l; GAME.pageView = { idx: 32, t: 5 }; }, lang);
+    await p.waitForTimeout(300); await p.screenshot({ path: `shots/narr_page32_${lang}.png` });
+  }
+  await p.evaluate(() => { GAME.pageView = null; });
   check('no page errors', errs.length === 0, errs.join('\n'));
   console.log(fails ? `${fails} FAILED` : 'ALL PASS'); await b.close(); process.exit(fails ? 1 : 0);
 })();

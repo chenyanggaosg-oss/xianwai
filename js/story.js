@@ -179,7 +179,12 @@ PAGES.push(
   { zh: '湖面结冰之前，最后倒映着的，是一盏灯。', en: 'Before the lake froze over, the last thing it reflected was a lamp.' },
   // 28, 29 — up the 飞白 shafts (added last so saved page ids stay stable)
   { zh: '云叟教过枯桐写字。枯桐的笔总是太干，拖出一道道白丝。云叟说，这叫“飞白”，是字在喘气。', en: 'Yunsou once taught Kutong calligraphy. Kutong’s brush always ran too dry, trailing threads of white. That, said Yunsou, is “flying white” — the character catching its breath.' },
-  { zh: '那方砚台，是枯桐用第一笔润笔钱买来送他的。“墨磨浓一点，”枯桐说，“话就不会说淡了。”', en: 'Kutong bought him that inkstone with the first fee he ever earned. “Grind the ink thick,” Kutong said, “and your words will never come out thin.”' }
+  { zh: '那方砚台，是枯桐用第一笔润笔钱买来送他的。“墨磨浓一点，”枯桐说，“话就不会说淡了。”', en: 'Kutong bought him that inkstone with the first fee he ever earned. “Grind the ink thick,” Kutong said, “and your words will never come out thin.”' },
+  // 30–33 — at the top of the M1 ability routes, one per season (ids fixed for saves)
+  { zh: '桥洞底下回声最好。枯桐说，在那儿弹琴，像有两个人在弹——一个在弦上，一个在水里。云叟后来说，他站了三日，就是想看清水里那一个。', en: 'The echo was best beneath the bridge. Kutong said that playing there sounded like two people: one on the strings, one in the water. Yunsou said later that he stood there three days just to get a good look at the one in the water.' },
+  { zh: '那只纸鸢的竹骨，枯桐削坏了七根。第八根上，他刻了一个小小的“云”字，又怕云叟看见，糊纸时糊得严严实实。', en: 'Kutong ruined seven strips of bamboo whittling the kite’s frame. On the eighth he carved a tiny “Yun,” then, afraid Yunsou would see it, papered over it as tight as he could.' },
+  { zh: '钟楼的石阶一共一百零八级。枯桐每年除夕都一级一级数上去，不是一百零七，就是一百零九。云叟说，那是因为他总要回头，看后面的人跟上没有。', en: 'The bell tower has a hundred and eight stone steps. Every New Year’s Eve Kutong counted them on the way up, and always got a hundred and seven or a hundred and nine. Yunsou said it was because he kept turning round to see if the one behind him was keeping up.' },
+  { zh: '那年桥头的雪地上，一行脚印走过去，一行脚印走回来。开春雪化，云叟才肯承认，两行都是他自己的。', en: 'That winter, in the snow at the bridgehead, one line of footprints went out and one came back. Only when the snow melted in spring would Yunsou admit that both were his own.' }
 );
 
 // shown between chapters: the world outside the painting
@@ -357,7 +362,7 @@ function bestiaryHit(gx, gy, x, top) {
 const BEAST_DUMMY = {};
 function beastPortrait(ctx, b, cx, cy, t) {
   const P = GAME.player; GAME.player = null;   // creatures look at A-Yin; in the Archive let them look ahead
-  ctx.save(); ctx.beginPath(); ctx.rect(cx - 160, cy - 66, 320, 124); ctx.clip();
+  ctx.save(); ctx.beginPath(); ctx.rect(cx - 160, cy - 86, 320, 138); ctx.clip();
   try {
     if (b.portrait === 'wisp' || b.portrait === 'shade' || b.portrait === 'crow' || b.portrait === 'spit') {
       const e = BEAST_DUMMY[b.id] || (BEAST_DUMMY[b.id] = {
@@ -365,8 +370,8 @@ function beastPortrait(ctx, b, cx, cy, t) {
         seq: b.id === 'wisp' ? [2] : b.id === 'shade' ? [3, 1, 4] : b.id === 'crow' ? [0, 3] : [2, 4], r: b.id === 'shade' ? 24 : b.id === 'spit' ? 22 : 15,
       });
       if (b.id === 'spit') e.swell = Math.max(0, Math.sin(t * 1.6)) * .8;
-      const s = b.id === 'shade' ? 1.15 : b.id === 'spit' ? 1.5 : 1.6;
-      ctx.translate(cx, cy + (b.id === 'spit' ? 0 : b.id === 'shade' ? 12 : 10)); ctx.scale(s, s);
+      const s = b.id === 'shade' ? 1.05 : b.id === 'spit' ? 1.35 : 1.45;
+      ctx.translate(cx, cy + (b.id === 'spit' ? 8 : b.id === 'shade' ? 12 : 10)); ctx.scale(s, s);
       if (b.id === 'crow') drawCrow(ctx, e, t); else if (b.id === 'spit') drawSpit(ctx, e, t); else drawWisp(ctx, e, t);
     } else if (b.portrait === 'drip') {
       brush(ctx, [[cx - 70, cy - 40], [cx - 10, cy - 46], [cx + 70, cy - 38]], 9, ink(.85), .1, .6);
@@ -408,7 +413,7 @@ function drawBestiary(ctx, game, m, x, y, w, h, top) {
     ctx.font = '20px XWBody'; ctx.fillStyle = ink(.4); ctx.fillText(tr(b.met ? STR.beastMet : STR.beastRest), cx, top + 150);
     return;
   }
-  beastPortrait(ctx, b, cx, top + 44, t);
+  beastPortrait(ctx, b, cx, top + 56, t);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = BF(34); ctx.fillStyle = ink(.92); ctx.fillText(tr(b.name), cx, top + 130);
   ctx.font = '16px XWBody'; ctx.fillStyle = rgba(PAL.vermil, .85); ctx.fillText(tr(b.tag), cx, top + 160);

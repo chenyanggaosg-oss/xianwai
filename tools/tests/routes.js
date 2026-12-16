@@ -140,7 +140,7 @@ const { chromium } = require('playwright');
   if (!ONLY) { await p.screenshot({ path: 'shots/route_map_carp.png' }); await p.evaluate(() => { tap('Escape'); step(2); }); }
   // touch: tapping the codex map entry opens it; a drag pans it
   await run('map: tap entry in the Archive, drag to pan', () => {
-    GAME.openMenu('codex'); GAME.uiTap(200, 120); const open = GAME.menuStack[GAME.menuStack.length - 1].type === 'map';
+    GAME.openMenu('codex'); GAME.uiTap(200, 40); const open = GAME.menuStack[GAME.menuStack.length - 1].type === 'map';
     const m = GAME.menuStack[GAME.menuStack.length - 1], ox0 = m.ox, cv = GAME.cv;
     cv.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7, clientX: 700, clientY: 400, bubbles: true }));
     window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 7, clientX: 500, clientY: 400 }));

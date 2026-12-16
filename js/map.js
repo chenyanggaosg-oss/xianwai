@@ -325,8 +325,8 @@ const mapIcon = {
     drawMenu.call(this, ctx, m);
     if (m.type === 'codex') this.drawMapEntry(ctx);
   };
-  // the Archive's map entry: a small seal-framed button in the top-left corner of the codex
-  const ENTRY = { x: 160, y: 98, w: 104, h: 52 };
+  // the Archive's map entry: a small seal-framed tag clipped to the top-left of the codex
+  const ENTRY = { x: 150, y: 14, w: 104, h: 50 };   // a bookmark tag above the scroll's top edge (the codex has 4 tabs)
   G.drawMapEntry = function (ctx) {
     const E = ENTRY;
     ctx.save();

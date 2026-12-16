@@ -61,14 +61,7 @@ class LB {
   deco(type, x, y, s = 1, seed = 1) { this.decor.push({ type, x, y, s, seed }); return this; }
 }
 
-// Lost pages 30–33 wait at the top of the M1 ability routes (one per season). Draft text from the level
-// designer — the narrative designer may move it into story.js; ids must stay 30–33 so saves keep working.
-[
-  { zh: '桥洞底下回声最好。枯桐说，在那儿弹琴，像有两个人在弹——一个在弦上，一个在水里。', en: 'The echo was best beneath the bridge. Kutong said that playing there sounded like two people playing: one on the strings, one in the water.' },
-  { zh: '那只纸鸢的竹骨，枯桐削坏了七根。第八根上，他刻了一个小小的“云”字。', en: 'Kutong ruined seven strips of bamboo whittling the kite’s frame. On the eighth he carved a tiny “Yun.”' },
-  { zh: '钟楼的石阶一共一百零八级。枯桐每年除夕都一级一级数上去，从来没有数对过。', en: 'The bell tower has a hundred and eight stone steps. Every New Year’s Eve Kutong counted them on the way up, and he never once got it right.' },
-  { zh: '那年桥头的雪地上，一行脚印走过去，一行脚印走回来。开春雪化，云叟才肯承认，两行都是他自己的。', en: 'That year, in the snow at the bridgehead, one line of footprints went out and one came back. Only when the snow melted in spring would Yunsou admit that both were his own.' },
-].forEach((p, i) => { if (PAGES[30 + i]) console.warn('page id taken', 30 + i); else PAGES[30 + i] = p; });
+// Lost pages 30–33 wait at the top of the M1 ability routes (one per season); their text lives in story.js PAGES.
 
 function buildLevels() {
   const out = [];

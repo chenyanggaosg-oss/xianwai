@@ -149,7 +149,7 @@ function buildLevels() {
     L.wisp(300, 585, 0).crow(1150, 240, 1).shade(2150, 360, [2, 4]).crow(3000, 110, [0, 3]).wisp(4850, 205, 1).crow(5450, 260, 2).wisp(5850, 545, 4);
     L.sign(560, 640, 'draft');
     L.cp(120, 640).cp(1880, 420).cp(2660, 220).cp(4340, 260).cp(5660, 600);
-    L.folk('child', 460, 640, 'kitePre', 'kiteAgain', 15);
+    L.folk('kitegirl', 460, 640, 'kitePre', 'kiteAgain', 15);
     L.trig(5700, 'b1Peak');
     L.deco('hut', 5900, 600, .9, 8);
     L.guard('kite', 6100, 7380, 6220, { respawn: 6160 });
@@ -249,7 +249,7 @@ function buildLevels() {
     L.ground(5900, 1500, 600);                                   // arena 5900–7400
     L.spit(5320, 560, [1, 2]).crow(1350, 380, 2).crow(1800, 380, [4, 1]).shade(2600, 540, [3, 0, 2]).crow(4800, 360, 1).wisp(5000, 545, 4).crow(5150, 360, [2, 0]).wisp(400, 545, 3);
     L.cp(120, 600).cp(2140, 600).cp(3600, 600).cp(4540, 600).cp(5940, 600);
-    L.folk('woodcutter', 460, 600, 'hunterPre', 'hunterAgain', 19);
+    L.folk('hunter', 460, 600, 'hunterPre', 'hunterAgain', 19);
     L.trig(250, 'b3Lake');
     L.deco('pavilion', 6000, 600, .8, 3);
     L.guard('wolf', 6150, 7280, 6260, { respawn: 6200 });

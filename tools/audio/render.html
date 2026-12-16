@@ -1,0 +1,59 @@
+<!doctype html><meta charset="utf-8"><title>audio render</title>
+<script src="../../js/audio.js"></script>
+<script>
+// Offline renderer for js/audio.js: renders a scripted scene into an OfflineAudioContext and measures it.
+// Driven by tools/audio/render.js (Playwright). window.renderScene(spec) -> { metrics, pcm (base64 int16 stereo) }
+const SR = 48000;
+// ITU-R BS.1770 K-weighting at 48 kHz
+function kweight(x) {
+  const y = new Float32Array(x.length);
+  const st = (b, a, inp, out) => { let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < inp.length; i++) { const v = b[0] * inp[i] + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2; x2 = x1; x1 = inp[i]; y2 = y1; y1 = v; out[i] = v; } };
+  const tmp = new Float32Array(x.length);
+  st([1.53512485958697, -2.69169618940638, 1.19839281085285], [1, -1.69065929318241, .73248077421585], x, tmp);
+  st([1, -2, 1], [1, -1.99004745483398, .99007225036621], tmp, y);
+  return y;
+}
+function loudness(L, R, from, to) {
+  const kl = kweight(L.subarray(from, to)), kr = kweight(R.subarray(from, to));
+  const blk = Math.round(.4 * SR), hop = Math.round(.1 * SR), z = [];
+  for (let s = 0; s + blk <= kl.length; s += hop) { let a = 0; for (let i = s; i < s + blk; i++) a += kl[i] * kl[i] + kr[i] * kr[i]; z.push(a / blk); }
+  const lk = v => -.691 + 10 * Math.log10(v + 1e-20);
+  let g = z.filter(v => lk(v) > -70); if (!g.length) return { I: -99, Mmax: -99 };
+  const rel = lk(g.reduce((a, b) => a + b, 0) / g.length) - 10;
+  g = g.filter(v => lk(v) > rel);
+  const I = lk(g.reduce((a, b) => a + b, 0) / g.length);
+  // short-term (3 s) max
+  let Smax = -99; const n3 = 30;
+  for (let k = 0; k + n3 <= z.length; k += 5) { let a = 0; for (let j = k; j < k + n3; j += 4) a += z[j]; Smax = Math.max(Smax, lk(a / Math.ceil(n3 / 4))); }
+  return { I: +I.toFixed(2), Smax: +Smax.toFixed(2), Mmax: +lk(Math.max(...z)).toFixed(2) };
+}
+window.renderScene = async (spec) => {
+  const dur = spec.dur, ctx = new OfflineAudioContext(2, Math.ceil(SR * dur), SR);
+  const S = new Sound(); S.init(ctx); S.setVolumes(.7, .8);
+  const ev = (spec.events || []).slice().sort((a, b) => a[0] - b[0]);
+  const run = upTo => { while (ev.length && ev[0][0] <= upTo + 1e-6) { const e = ev.shift(); new Function('S', 'M', e[1])(S, S.music); } };
+  run(0); S.update(0);
+  const dt = .05; let errs = [];
+  for (let t = dt; t < dur - .01; t += dt) {
+    const tt = t;
+    ctx.suspend(tt).then(() => { try { run(tt); S.update(dt); } catch (e) { errs.push(e.message); } ctx.resume(); });
+  }
+  const t0 = performance.now();
+  const buf = await ctx.startRendering();
+  const L = buf.getChannelData(0), R = buf.getChannelData(1);
+  let peak = 0, nan = 0, ss = 0;
+  for (let i = 0; i < L.length; i++) { const a = Math.abs(L[i]), b = Math.abs(R[i]); if (a !== a || b !== b) nan++; if (a > peak) peak = a; if (b > peak) peak = b; ss += L[i] * L[i] + R[i] * R[i]; }
+  const skip = Math.round((spec.skip ?? 1) * SR);
+  const metrics = { name: spec.name, dur, renderMs: Math.round(performance.now() - t0), peakDb: +(20 * Math.log10(peak + 1e-12)).toFixed(2), rmsDb: +(10 * Math.log10(ss / (2 * L.length) + 1e-20)).toFixed(2), nan, errs, ...loudness(L, R, skip, L.length) };
+  metrics.segments = (spec.segments || []).map(([a, b, label]) => ({ label, ...loudness(L, R, Math.round(a * SR), Math.round(b * SR)) }));
+  let pcm = null;
+  if (spec.pcm !== false) {
+    const out = new Int16Array(L.length * 2);
+    for (let i = 0; i < L.length; i++) { out[2 * i] = Math.max(-1, Math.min(1, L[i])) * 32767; out[2 * i + 1] = Math.max(-1, Math.min(1, R[i])) * 32767; }
+    const u8 = new Uint8Array(out.buffer); let s = ''; const CH = 0x8000;
+    for (let i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+    pcm = btoa(s);
+  }
+  return { metrics, pcm };
+};
+</script>

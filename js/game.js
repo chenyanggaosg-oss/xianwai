@@ -375,7 +375,7 @@ class Game {
     const gd = W.guardianDef;
     if (gd && !this.guardian && P.x > gd.trigger && !this.dialog && !this.script) {
       this.guardian = new Guardian(this, gd); this.guardian.start();
-      SND.music?.play('guardian', 1);
+      SND.music?.play('g_' + gd.kind, 1);
     }
     if (W.arena && !this.boss && P.x > W.arena.trigger) {
       W.walls = [{ x: W.arena.x0 - 40, y: -600, w: 40, h: 1600 }, { x: W.arena.x1, y: -600, w: 40, h: 1600 }];
@@ -611,7 +611,7 @@ class Game {
     if (this.t < (this.atkAt || 0) || P.hp <= 0 || !W) return;
     this.atkAt = this.t + (down ? .3 : .42); P.swingT = .32; P.swingDown = down; P.holdT = 1.6;
     const f = P.facing, cy = P.y - 36;
-    SND.strum(f);
+    SND.strum(f, down);
     this.fx.arc(P.x + f * 6, down ? P.y - 20 : P.y - 34, f, W.bloom > .5 ? [190, 160, 110] : null, down);
     let hits = 0;
     const inBox = (x, y, r) => down ? Math.abs(x - P.x) < 44 + r && y > P.y - 30 - r && y < P.y + 74 + r

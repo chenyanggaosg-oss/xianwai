@@ -331,7 +331,7 @@ function bestiaryNote(game, id) {
   if (!id || s.beasts.includes(id)) return;
   const b = BESTIARY.find(q => q.id === id); if (!b) return;
   s.beasts.push(id); game.persist();
-  game.toast(tr(STR.beastNew) + ' · ' + tr(b.name));
+  game.toast(tr(STR.beastNew) + ' · ' + tr(b.name)); SND.seal();
 }
 
 // --- the Archive tab ---

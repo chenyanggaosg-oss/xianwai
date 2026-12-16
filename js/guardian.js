@@ -45,7 +45,7 @@ class Guardian {
     W.walls = [{ x: d.x0 - 40, y: -600, w: 40, h: 1600 }, { x: d.x1, y: -600, w: 40, h: 1600 }];
     if (this.kind === 'carp') { this.pond = W.waters[d.pond]; this.x = this.pond.x + this.pond.w * .7; this.y = this.pond.y + 40; }
     if (this.kind === 'kite') { this.y = this.floor - 330; }
-    this.g.say('g_' + this.kind + '_intro', () => { this.state = 'fight'; this.st = 0; });
+    this.g.say('g_' + this.kind + '_intro', () => { this.state = 'fight'; this.st = 0; SND.music?.setStage(1); });
   }
   // ---- helpers ----
   floorAt(x) {
@@ -142,6 +142,7 @@ class Guardian {
     const seq = []; for (let k = 0; k < len; k++) { let n; do { n = (Math.random() * 5) | 0; } while (k && n === seq[k - 1]); seq.push(n); }
     this.call = { seq, k: 0, t: .5, shown: 0, i: 0 };
     this.state = 'call'; this.st = 0;
+    SND.music?.listen(true);
   }
   onNote(i) {
     if (this.state !== 'answer') return;
@@ -159,16 +160,19 @@ class Guardian {
     const g = this.g;
     this.hp--; this.state = 'struck'; this.st = 0; this.flash = 1; this.call = null;
     g.shake = 12; SND.boom(); SND.success();
+    SND.music?.listen(false); if (this.phase === 2 && this.hp === 1) SND.music?.setStage(3);   // last stand
     const [hx, hy] = this.hitCircle();
     g.fx.burst(hx, hy, g.world.bloom > .5, 40); g.fx.ring(hx, hy, 220, [200, 60, 40], 1.2, 4);
   }
   miss() {
     const g = this.g; SND.fail(); this.call = null;
+    SND.music?.listen(false);
     g.toast(tr(STR.gMiss));
     this.recover(); this.atkT = .6;
   }
   defeat() {
     const g = this.g; this.done = true; this.state = 'talk';
+    SND.music?.resolve();
     if (this.kind === 'lion') setTimeout(() => SND.bell(noteFreq('C3'), { vel: .22, decay: 8 }), 600);   // the 108th strike
     this.W.enemies.forEach(e => { if (e.guard && !e.dead && e.dying <= 0) g.purify(e); });
     this.clearHazards(); this.wind = null;
@@ -181,7 +185,7 @@ class Guardian {
     this.clearHazards(); this.move = null; this.hazard = false;
     this.W.enemies.forEach(e => { if (e.guard && !e.dead && e.dying <= 0) this.g.purify(e); });
     P.inv = Math.max(P.inv, 3);   // nothing can touch her during the show
-    SND.tone(48, { dur: 1.6, vel: .22, f1: 70, att: .6 });
+    SND.tone(48, { dur: 1.6, vel: .22, f1: 70, att: .6 }); SND.music?.setStage(2);   // the phase stinger lands with the roar
     if (this.kind === 'kite') this.tx0 = this.x;
   }
   transition(dt) {

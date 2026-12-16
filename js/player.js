@@ -33,7 +33,7 @@ class Player {
       // so only a narrow shaft between two walls can be climbed this way.
       const s = this.wallSide;
       this.vy = -PHYS.JUMP * .8; this.vx = -s * 380; this.facing = -s; this.usedWall = s; this.wallLock = .14;
-      this.jumpBuf = 0; this.wallT = 0; this.onWall = 0; SND.jump(); this.st = .22;
+      this.jumpBuf = 0; this.wallT = 0; this.onWall = 0; SND.wallKick(s); this.st = .22;
       this.game.fx.dust(this.x + s * 10, this.y - 24, 6); this.game.fx.wallMark && this.game.fx.wallMark(this.x + s * 11, this.y - 30, s);
     }
     const holding = !frozen && inp.down('jump');
@@ -54,13 +54,14 @@ class Player {
     this.collide(dt, cols);
     this.wallCheck(dt, cols);
     if (this.onGround) this.usedWall = 0;
-    if (this.onGround && !this.wasGround) { SND.land(); this.windUsed = false; this.st = -Math.min(.32, .06 + Math.max(0, this.vyLand) / 2600); if (this.vyLand > 500) this.game.fx.dust(this.x, this.y, 8); }
+    if (this.onGround && !this.wasGround) { SND.land(this.vyLand, this.ground); this.windUsed = false; this.st = -Math.min(.32, .06 + Math.max(0, this.vyLand) / 2600); if (this.vyLand > 500) this.game.fx.dust(this.x, this.y, 8); }
     this.wasGround = this.onGround;
     if (this.inv > 0) this.inv -= dt;
     if (this.playT > 0) this.playT -= dt;
     if (this.swingT > 0) this.swingT -= dt; if (this.holdT > 0) this.holdT -= dt;
     this.anim += Math.abs(this.vx) > 20 ? dt * (Math.abs(this.vx) / PHYS.RUN) : 0;
     this.animate(dt);
+    SND.motion(this);
     this.updateRibbon(dt);
     if (typeof HeroRig !== 'undefined') { this.rig = this.rig || new HeroRig(); this.rig.update(this, dt, performance.now() / 1000); }
   }
